@@ -248,9 +248,77 @@ void UHLAudioSynth::OnSimEvent(const HL::FEvent& E, float Pan, float Distance)
 		break;
 	case EEvent::Death:
 		{
-			FVoiceSpec Out = V; Out.Tone = 1; Out.F0 = 520; Out.F1 = 140; Out.Attack = 0.02f; Out.Dur = 1.1f; Out.Amp = 0.06f; Out.Wet = 0.5f; Out.bMusicBus = false; Queue(Out);
-			FVoiceSpec Hiss = V; Hiss.Noise = 1; Hiss.Cut1 = 0.45f; Hiss.Cut2 = 0.12f; Hiss.Dur = 0.5f; Hiss.Amp = 0.05f; Queue(Hiss);
-			FVoiceSpec Boom = V; Boom.Tone = 1; Boom.F0 = 62; Boom.F1 = 34; Boom.Dur = 1.4f; Boom.Amp = 0.22f; Boom.Wet = 0.4f; Queue(Boom);
+			// What took the light decides how it sounds. S is the cause: 1 pit, 2 trap, 3 log, 4 water, 5 ghost,
+			// 6 machine, 7 fire, 8 wolf.
+			const int32 Cause = (int32)S;
+			auto Yelp = [&](float Hi, float Lo, float Delay)
+			{
+				FVoiceSpec Y = V; Y.Delay = Delay; Y.Tone = 0.6f; Y.Saw = 0.7f; Y.F0 = Hi; Y.FMid = Hi * 1.15f; Y.F1 = Lo; Y.KMid = 0.2f; Y.Attack = 0.01f; Y.Dur = 0.28f; Y.Hold = 0.3f; Y.Amp = 0.07f; Y.Wet = 0.3f; Queue(Y);
+			};
+			// the lantern going out is always there
+			FVoiceSpec Out = V; Out.Tone = 1; Out.F0 = 520; Out.F1 = 140; Out.Attack = 0.02f; Out.Dur = 1.1f; Out.Amp = 0.05f; Out.Wet = 0.5f; Out.bMusicBus = false; Queue(Out);
+			switch (Cause)
+			{
+			case 1:   // a fall: a long falling whistle of air, then a far, dull thud
+				{
+					FVoiceSpec W = V; W.Tone = 1; W.F0 = 1500; W.F1 = 260; W.Harm = 0.2f; W.Attack = 0.02f; W.Dur = 0.7f; W.Hold = 0.1f; W.Amp = 0.06f; W.Wet = 0.5f; Queue(W);
+					FVoiceSpec Air = V; Air.Noise = 1; Air.Cut1 = 0.3f; Air.Cut2 = 0.05f; Air.Attack = 0.05f; Air.Dur = 0.7f; Air.Amp = 0.07f; Queue(Air);
+					FVoiceSpec Thud = V; Thud.Delay = 0.62f; Thud.Tone = 1; Thud.F0 = 70; Thud.F1 = 34; Thud.Dur = 0.5f; Thud.Amp = 0.2f; Thud.Wet = 0.5f; Queue(Thud);
+					Yelp(900.f, 380.f, 0.f);
+				}
+				break;
+			case 2:   // jaws: the snap is already playing; add the cry and the crunch
+				Yelp(820.f, 330.f, 0.02f);
+				{ FVoiceSpec C = V; C.Noise = 1; C.Cut1 = 0.7f; C.Cut2 = 0.2f; C.Dur = 0.05f; C.Amp = 0.18f; Queue(C); }
+				break;
+			case 3:   // a log: wood on bone
+				{
+					FVoiceSpec K = V; K.Tone = 1; K.F0 = 150; K.F1 = 70; K.Harm = 0.5f; K.Dur = 0.2f; K.Amp = 0.22f; Queue(K);
+					FVoiceSpec Cr = V; Cr.Noise = 1; Cr.Cut1 = 0.5f; Cr.Cut2 = 0.1f; Cr.Dur = 0.08f; Cr.Amp = 0.12f; Queue(Cr);
+					Yelp(760.f, 300.f, 0.03f);
+				}
+				break;
+			case 4:   // water closing over: a glug and bubbles
+				{
+					FVoiceSpec G1 = V; G1.Tone = 1; G1.F0 = 200; G1.F1 = 90; G1.Dur = 0.2f; G1.Amp = 0.1f; G1.Wet = 0.5f; Queue(G1);
+					for (int32 I = 0; I < 4; ++I)
+					{
+						FVoiceSpec B = V; B.Delay = 0.12f + 0.11f * I; B.Tone = 1; B.F0 = 260.f + 60.f * I; B.F1 = B.F0 * 1.8f; B.Dur = 0.07f; B.Amp = 0.04f; B.Wet = 0.4f; Queue(B);
+					}
+				}
+				break;
+			case 5:   // the ghost: a cold breath, and the light's last chime going down
+				{
+					FVoiceSpec Br = V; Br.Noise = 1; Br.Cut1 = 0.05f; Br.Cut2 = 0.01f; Br.Attack = 0.3f; Br.Dur = 1.4f; Br.Hold = 0.4f; Br.Amp = 0.2f; Br.Wet = 0.6f; Queue(Br);
+					FVoiceSpec Ch = V; Ch.Tone = 1; Ch.F0 = 988; Ch.F1 = 740; Ch.Harm = 0.4f; Ch.Dur = 1.6f; Ch.Amp = 0.04f; Ch.Wet = 0.8f; Queue(Ch);
+				}
+				break;
+			case 6:   // a machine: iron, bone, a ring
+				{
+					FVoiceSpec M = V; M.Tone = 1; M.F0 = 90; M.F1 = 42; M.Dur = 0.3f; M.Amp = 0.3f; Queue(M);
+					FVoiceSpec Cr = V; Cr.Noise = 1; Cr.Cut1 = 0.65f; Cr.Cut2 = 0.15f; Cr.Dur = 0.14f; Cr.Amp = 0.22f; Queue(Cr);
+					FVoiceSpec Rg = V; Rg.Tone = 1; Rg.F0 = 1320; Rg.F1 = 1290; Rg.Harm = 0.6f; Rg.Dur = 0.6f; Rg.Amp = 0.025f; Rg.Wet = 0.5f; Queue(Rg);
+					Yelp(840.f, 320.f, 0.04f);
+				}
+				break;
+			case 7:   // fire: a whoosh that takes the breath, and a hiss
+				{
+					FVoiceSpec Wh = V; Wh.Noise = 1; Wh.Cut1 = 0.25f; Wh.Cut2 = 0.03f; Wh.Attack = 0.05f; Wh.Dur = 0.7f; Wh.Hold = 0.3f; Wh.Amp = 0.22f; Queue(Wh);
+					FVoiceSpec Hs = V; Hs.Delay = 0.1f; Hs.Noise = 1; Hs.Cut1 = 0.8f; Hs.Cut2 = 0.4f; Hs.Dur = 0.9f; Hs.Amp = 0.06f; Queue(Hs);
+					Yelp(950.f, 420.f, 0.02f);
+				}
+				break;
+			case 8:   // the wolf: a snarl at the throat and the snap of the jaws
+				{
+					FVoiceSpec Sn = V; Sn.Tone = 0.6f; Sn.Saw = 1.f; Sn.F0 = 150; Sn.F1 = 110; Sn.Vib = 0.07f; Sn.VibHz = 30.f; Sn.Noise = 0.6f; Sn.Cut1 = 0.2f; Sn.Cut2 = 0.03f; Sn.Attack = 0.02f; Sn.Dur = 0.5f; Sn.Hold = 0.4f; Sn.Amp = 0.14f; Queue(Sn);
+					FVoiceSpec Sp = V; Sp.Delay = 0.08f; Sp.Noise = 1; Sp.Cut1 = 0.85f; Sp.Cut2 = 0.35f; Sp.Dur = 0.04f; Sp.Amp = 0.26f; Queue(Sp);
+					Yelp(880.f, 350.f, 0.1f);
+				}
+				break;
+			default:
+				break;
+			}
+			FVoiceSpec Boom = V; Boom.Tone = 1; Boom.F0 = 62; Boom.F1 = 34; Boom.Dur = 1.4f; Boom.Amp = Cause == 1 ? 0.1f : 0.2f; Boom.Wet = 0.4f; Queue(Boom);
 		}
 		break;
 	case EEvent::Respawn:

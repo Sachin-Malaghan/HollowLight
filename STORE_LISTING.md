@@ -30,6 +30,12 @@ A child in a scarf carries the only warm thing left — a lantern — through tw
 
 Bring the light home.
 
+## What's new (3.1.0)
+
+Open the game and you are back where you stopped, with your clock and falls as they were. More accurate touch
+controls (new four-tap calibration and a pad size setting). Three medals on every level: no falls, every ember,
+beat the par time. A different sound for every way the light can go out.
+
 ## What's new (3.0.0)
 
 Chapter two: ten new levels. Climb ropes hung from pulleys, cross hanging bridges with rotten planks, time

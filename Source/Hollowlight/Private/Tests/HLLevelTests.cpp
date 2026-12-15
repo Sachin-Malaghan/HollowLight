@@ -5,6 +5,8 @@
 #include "Core/HLAutopilot.h"
 #include "Core/HLLevel.h"
 #include "Core/HLSim.h"
+#include "Game/HLGame.h"
+#include "Game/HLSaveGame.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -290,6 +292,81 @@ bool FHLDangers::RunTest(const FString& Parameters)
 		}
 		TestTrue(FString::Printf(TEXT("%hs: stopping is fatal"), L.Name.c_str()), Sim.Deaths > 0 && (Sim.LastDeath == EDeath::Wolf || Sim.LastDeath == EDeath::Water));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHLPar, "Hollowlight.Medals.ParIsBeatenByTheAutopilot", HLTests::Flags)
+bool FHLPar::RunTest(const FString& Parameters)
+{
+	const std::vector<FLevelDef>& Levels = GetLevels();
+	for (int32 L = 0; L < (int32)Levels.size(); ++L)
+	{
+		TestTrue(FString::Printf(TEXT("level %d has a par time"), L + 1), Levels[L].Par > 5.0);
+		double Time = 0;
+		int32 Deaths = 0;
+		HLTests::RunAutopilot(Levels[L], -1, 180.0, Time, Deaths);
+		TestTrue(FString::Printf(TEXT("level %d: par %.0fs can be beaten (the autopilot takes %.1fs)"), L + 1, Levels[L].Par, Time), Time < Levels[L].Par);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHLResume, "Hollowlight.Save.OpeningTheAppResumesTheRunInProgress", HLTests::Flags)
+bool FHLResume::RunTest(const FString& Parameters)
+{
+	UHLSaveGame* Save = NewObject<UHLSaveGame>(GetTransientPackage());
+	Save->UnlockedLevels = 8;
+	Save->LastLevel = 5;
+	Save->LastCheckpoint = 2;
+	Save->LastTime = 41.5f;
+	Save->LastDeaths = 3;
+	Save->bTouchCalibrated = true;
+	FHLGame Game;
+	Game.bNoSave = true;   // never touch the player's real save from a test
+	Game.Init(Save, nullptr, false);
+	TestEqual(TEXT("opens on the level that was being played"), Game.LevelIndex, 5);
+	TestEqual(TEXT("at the cairn it had reached"), Game.Sim.CheckpointIndex, 2);
+	TestTrue(TEXT("waiting on the welcome-back screen, not in danger"), Game.Screen == EHLScreen::Paused && Game.bWelcome);
+	TestTrue(TEXT("with the clock as it stood"), FMath::IsNearlyEqual((float)Game.Sim.PlayTime, 41.5f, 0.01f));
+	TestEqual(TEXT("and the falls"), Game.Sim.Deaths, 3);
+	TestTrue(TEXT("standing at that cairn"), FMath::Abs(Game.Sim.P.X - Game.CurrentLevel().Checkpoints[2]) < 2.0);
+
+	UHLSaveGame* Fresh = NewObject<UHLSaveGame>(GetTransientPackage());
+	Fresh->bTouchCalibrated = true;
+	FHLGame NewPlayer;
+	NewPlayer.bNoSave = true;
+	NewPlayer.Init(Fresh, nullptr, false);
+	TestTrue(TEXT("a new player still starts at the title"), NewPlayer.Screen == EHLScreen::Title);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHLCalibration, "Hollowlight.Touch.CalibrationRecoversASkewedScreen", HLTests::Flags)
+bool FHLCalibration::RunTest(const FString& Parameters)
+{
+	// A screen that reports touches 3% of the width to the right and 2% down, and stretched 4% across.
+	const double SX = 1.04, OX = 0.03, SY = 0.98, OY = 0.02;
+	UHLSaveGame* Save = NewObject<UHLSaveGame>(GetTransientPackage());
+	FHLGame Game;
+	Game.bNoSave = true;
+	Game.Init(Save, nullptr, true);
+	TestTrue(TEXT("a new phone starts at the calibration screen"), Game.Screen == EHLScreen::Calibrate);
+	const double W = 1560, H = 720;
+	FHLMenuInput None;
+	for (int32 I = 0; I < FHLGame::kCalibratePoints; ++I)
+	{
+		for (int32 K = 0; K < 6; ++K) { Game.Tick(0.1f, FHLControls(), None, W, H); }   // (one frame is at most 0.1 s)
+		const FVector2D T = FHLGame::CalibrateTarget(Game.CalibrateStep);
+		FHLMenuInput Tap;
+		Tap.bClick = true;
+		Tap.bPointerValid = true;
+		Tap.RawPointer = FVector2D((SX * T.X + OX) * W, (SY * T.Y + OY) * H);
+		Tap.Pointer = Tap.RawPointer;
+		Game.Tick(0.016f, FHLControls(), Tap, W, H);
+	}
+	TestTrue(TEXT("four taps finish it"), Save->bTouchCalibrated && Game.Screen != EHLScreen::Calibrate);
+	TestTrue(TEXT("horizontal scale recovered"), FMath::IsNearlyEqual(Save->TouchScaleX, (float)SX, 0.005f));
+	TestTrue(TEXT("horizontal offset recovered"), FMath::IsNearlyEqual(Save->TouchOffsetX, (float)OX, 0.005f));
+	TestTrue(TEXT("vertical scale recovered"), FMath::IsNearlyEqual(Save->TouchScaleY, (float)SY, 0.005f));
+	TestTrue(TEXT("vertical offset recovered"), FMath::IsNearlyEqual(Save->TouchOffsetY, (float)OY, 0.005f));
 	return true;
 }
 

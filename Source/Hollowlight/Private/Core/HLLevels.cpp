@@ -772,6 +772,13 @@ namespace HL
 				Levels.push_back(L);
 			}
 
+			// Par time: twice what the autopilot needs (it plays cleanly but not quickly), so a good
+			// first clear of a level usually earns it and a sloppy one does not.
+			{
+				static const double Auto[] = { 18.9, 18.5, 25.1, 18.7, 35.6, 21.3, 26.0, 19.6, 26.3, 34.2, 31.8, 19.6, 16.5, 17.7, 17.3, 20.8, 18.3, 21.9, 19.2, 18.3, 20.9 };
+				for (size_t I = 0; I < Levels.size() && I < sizeof(Auto) / sizeof(Auto[0]); ++I) { Levels[I].Par = std::ceil(Auto[I] * 2.0); }
+			}
+
 			return Levels;
 		}
 	}

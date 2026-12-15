@@ -17,7 +17,7 @@ enum class EHLAction : uint8
 {
 	None, Play, Levels, Settings, Credits, Back, SelectLevel, Resume, RestartCheckpoint, RestartLevel,
 	QuitToTitle, NextLevel, Replay, ToggleMusic, ToggleSound, CycleTouch, ToggleGrain, ToggleFlashing,
-	Pause, PlayAgain, Quit, PrivacyPolicy, Calibrate, SkipCalibrate, ToggleTimer, PageLevels
+	Pause, PlayAgain, Quit, PrivacyPolicy, Calibrate, SkipCalibrate, ToggleTimer, PageLevels, CyclePadSize
 };
 
 enum class EHLUiSound : uint8 { Move, Select, Back };
@@ -128,10 +128,20 @@ public:
 	double Lightning = 0;
 	double Shake = 0;
 	double MenuFade = 1;         // 1 = menu fully shown
+	static constexpr int32 kCalibratePoints = 4;
 	int32 CalibrateStep = 0;                        // which target is showing
-	FVector2D CalibrateRaw[2];                      // where the taps were reported (screen fractions)
-	static FVector2D CalibrateTarget(int32 Step) { return Step == 0 ? FVector2D(0.25, 0.35) : FVector2D(0.75, 0.65); }
+	FVector2D CalibrateRaw[kCalibratePoints];       // where the taps were reported (screen fractions)
+	// Four targets, two columns and two rows, so scale and offset are fitted on both axes from all four taps.
+	static FVector2D CalibrateTarget(int32 Step)
+	{
+		static const FVector2D T[kCalibratePoints] = { FVector2D(0.18, 0.30), FVector2D(0.82, 0.70), FVector2D(0.82, 0.30), FVector2D(0.18, 0.70) };
+		return T[FMath::Clamp(Step, 0, kCalibratePoints - 1)];
+	}
 	bool bNewBest = false;
+	bool bWelcome = false;       // the app was just opened on a run in progress: "welcome back"
+	int32 ResultMedals = 0, NewMedals = 0;    // medals earned in the run just finished, and which of them are new
+	int32 MedalsEarned() const;
+	int32 MedalsTotal() const { return NumLevels() * 3; }
 	FString NoteText;            // the script line shown at the top right (FLevelDef::Notes, or the ghost warning)
 	double NoteAlpha = 0;
 	float ResultTime = 0;

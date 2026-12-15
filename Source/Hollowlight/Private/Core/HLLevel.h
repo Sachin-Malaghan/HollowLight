@@ -118,6 +118,7 @@ namespace HL
 		std::vector<FHintDef> Hints;
 		std::vector<FSolveStep> Solution;
 		bool bDog = false;           // the dog comes along on this level
+		double Par = 0;              // seconds: finish under this for the PAR medal
 		bool bGhost = false;         // linger here and something comes for the light; the dog can see it off
 		std::vector<FNoteDef> Notes;
 		std::vector<FEmberDef> Embers;

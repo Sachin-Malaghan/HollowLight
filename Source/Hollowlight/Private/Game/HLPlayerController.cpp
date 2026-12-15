@@ -342,7 +342,7 @@ void AHLPlayerController::GatherInput(float DeltaTime, FHLControls& Controls, FH
 		VX = (int32)Size.X;
 		VY = (int32)Size.Y;
 	}
-	const FHLTouchLayout Layout = FHLTouchLayout::Compute(VX, VY, SafeArea);
+	const FHLTouchLayout Layout = FHLTouchLayout::Compute(VX, VY, SafeArea, Save ? Save->PadScale : 1.0);
 	const bool bControls = Game.IsGameplay() && ShouldShowTouch();
 	const bool bSwipes = Game.IsGameplay();
 	bTouchLeft = bTouchRight = bTouchJump = bTouchSlide = bTouchAct = false;

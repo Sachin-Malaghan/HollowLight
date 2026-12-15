@@ -2,6 +2,8 @@
 #include "Game/HLGame.h"
 
 #include "Game/HLSaveGame.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -33,6 +35,8 @@ void FHLGame::Init(UHLSaveGame* InSave, IHLAudioSink* InAudio, bool bTouchDevice
 	if (Save->BestTimes.Num() < NumLevels()) { Save->BestTimes.SetNumZeroed(NumLevels()); }
 	if (Save->ReachedCheckpoints.Num() < NumLevels()) { Save->ReachedCheckpoints.SetNumZeroed(NumLevels()); }
 	if (Save->EmberMask.Num() < NumLevels()) { Save->EmberMask.SetNumZeroed(NumLevels()); }
+	if (Save->Medals.Num() < NumLevels()) { Save->Medals.SetNumZeroed(NumLevels()); }
+	Save->PadScale = FMath::Clamp(Save->PadScale, 0.8f, 1.25f);
 	if (Save->BestDeaths.Num() < NumLevels()) { Save->BestDeaths.SetNumZeroed(NumLevels()); }
 	Save->UnlockedLevels = FMath::Clamp(Save->UnlockedLevels, 1, NumLevels());
 	Save->LastLevel = FMath::Clamp(Save->LastLevel, 0, Save->UnlockedLevels - 1);
@@ -44,7 +48,32 @@ void FHLGame::Init(UHLSaveGame* InSave, IHLAudioSink* InAudio, bool bTouchDevice
 		ReturnScreen = EHLScreen::Title;
 		CalibrateStep = 0;
 		GoTo(EHLScreen::Calibrate);
+		return;
 	}
+
+	// Opening the app on a run in progress puts you back in it: the level you were on, from its last cairn,
+	// with the clock and falls as they stood. It waits on a "welcome back" screen so the first thing you
+	// press is RESUME, not a hazard. (Not for the scripted film and capture runs.)
+	const TCHAR* Cmd = FCommandLine::Get();
+	int32 ScratchLevel = 0;
+	const bool bScripted = FParse::Param(Cmd, TEXT("HLCapture")) || FParse::Param(Cmd, TEXT("HLTrailer")) || FParse::Value(Cmd, TEXT("HLLevel="), ScratchLevel);
+	const bool bRunInProgress = Save->LastCheckpoint >= 0 || Save->LastLevel > 0;
+	if (!bScripted && bRunInProgress)
+	{
+		StartLevel(Save->LastLevel, Save->LastCheckpoint);
+		GoTo(EHLScreen::Paused);
+		bWelcome = true;
+	}
+}
+
+int32 FHLGame::MedalsEarned() const
+{
+	int32 N = 0;
+	for (int32 I = 0; I < Save->Medals.Num() && I < NumLevels(); ++I)
+	{
+		for (int32 B = 0; B < 3; ++B) { N += (Save->Medals[I] >> B) & 1; }
+	}
+	return N;
 }
 
 int32 FHLGame::NumCleared() const
@@ -319,6 +348,7 @@ void FHLGame::StartLevel(int32 Index, int32 Checkpoint)
 	Save->LastDeaths = Sim.Deaths;
 	NoteText.Reset();
 	NoteAlpha = 0;
+	bWelcome = false;
 	SaveProgress();
 	GoTo(EHLScreen::Playing);
 }
@@ -556,6 +586,17 @@ void FHLGame::CompleteLevel()
 		Best = ResultTime;
 		Save->BestDeaths[LevelIndex] = ResultDeaths;
 	}
+	// Medals: a clean run (no falls), every ember, and a time under par.
+	{
+		int32 M = 0;
+		if (Sim.Deaths == 0) { M |= 1; }
+		if (Sim.EmberTaken.size() > 0 && Sim.EmbersTaken() == (int32)Sim.EmberTaken.size()) { M |= 2; }
+		if (Sim.Level->Par > 0 && Sim.PlayTime <= Sim.Level->Par) { M |= 4; }
+		const int32 Old = Save->Medals.IsValidIndex(LevelIndex) ? Save->Medals[LevelIndex] : 0;
+		ResultMedals = M;
+		NewMedals = M & ~Old;
+		if (Save->Medals.IsValidIndex(LevelIndex)) { Save->Medals[LevelIndex] = Old | M; }
+	}
 	Save->UnlockedLevels = FMath::Clamp(FMath::Max(Save->UnlockedLevels, LevelIndex + 2), 1, NumLevels());
 	Save->LastCheckpoint = -1;
 	Save->LastTime = 0.f;
@@ -645,6 +686,7 @@ void FHLGame::Activate(const FHLButton& B)
 		if (B.Param < Save->UnlockedLevels) { StartLevel(B.Param, B.Param == Save->LastLevel ? Save->LastCheckpoint : -1); }
 		break;
 	case EHLAction::Resume:
+		bWelcome = false;
 		GoTo(EHLScreen::Playing);
 		break;
 	case EHLAction::RestartCheckpoint:
@@ -685,6 +727,10 @@ void FHLGame::Activate(const FHLButton& B)
 		break;
 	case EHLAction::ToggleGrain:
 		Save->bFilmGrain = !Save->bFilmGrain;
+		SaveProgress();
+		break;
+	case EHLAction::CyclePadSize:
+		Save->PadScale = Save->PadScale < 0.9f ? 1.f : (Save->PadScale < 1.1f ? 1.2f : 0.85f);
 		SaveProgress();
 		break;
 	case EHLAction::ToggleTimer:
@@ -730,27 +776,48 @@ void FHLGame::HandleCalibration(const FHLMenuInput& Menu)
 	if (FMath::Abs(Raw.X - Target.X) > 0.2 || FMath::Abs(Raw.Y - Target.Y) > 0.3) { return; }
 	CalibrateRaw[CalibrateStep] = Raw;
 	if (Audio) { Audio->OnUiSound(EHLUiSound::Select); }
-	if (CalibrateStep == 0)
+	if (CalibrateStep < kCalibratePoints - 1)
 	{
-		CalibrateStep = 1;
+		++CalibrateStep;
 		ScreenTime = 0;
 		return;
 	}
 
-	// reported = Scale * true + Offset, solved per axis from the two taps.
-	const FVector2D T0 = CalibrateTarget(0), T1 = CalibrateTarget(1);
-	double SX = (CalibrateRaw[1].X - CalibrateRaw[0].X) / (T1.X - T0.X);
-	double SY = (CalibrateRaw[1].Y - CalibrateRaw[0].Y) / (T1.Y - T0.Y);
-	double OX = CalibrateRaw[0].X - SX * T0.X;
-	double OY = CalibrateRaw[0].Y - SY * T0.Y;
-	// A fingertip is not a precise pointer: only correct errors bigger than a finger's wobble, and
-	// refuse anything implausible.
+	// reported = Scale * true + Offset, fitted per axis to all four taps (least squares).
+	double MTx = 0, MTy = 0, MRx = 0, MRy = 0;
+	for (int32 I = 0; I < kCalibratePoints; ++I)
+	{
+		const FVector2D T = CalibrateTarget(I);
+		MTx += T.X; MTy += T.Y; MRx += CalibrateRaw[I].X; MRy += CalibrateRaw[I].Y;
+	}
+	MTx /= kCalibratePoints; MTy /= kCalibratePoints; MRx /= kCalibratePoints; MRy /= kCalibratePoints;
+	double Sxx = 0, Sxy = 0, Syy = 0, Syx = 0;
+	for (int32 I = 0; I < kCalibratePoints; ++I)
+	{
+		const FVector2D T = CalibrateTarget(I);
+		Sxx += (T.X - MTx) * (T.X - MTx);
+		Sxy += (T.X - MTx) * (CalibrateRaw[I].X - MRx);
+		Syy += (T.Y - MTy) * (T.Y - MTy);
+		Syx += (T.Y - MTy) * (CalibrateRaw[I].Y - MRy);
+	}
+	double SX = Sxx > 1e-6 ? Sxy / Sxx : 1.0, SY = Syy > 1e-6 ? Syx / Syy : 1.0;
+	double OX = MRx - SX * MTx, OY = MRy - SY * MTy;
+	// How far the taps sit from the fitted line, and from where they were asked for.
+	double Residual = 0, ErrX = 0, ErrY = 0;
+	for (int32 I = 0; I < kCalibratePoints; ++I)
+	{
+		const FVector2D T = CalibrateTarget(I);
+		Residual = FMath::Max(Residual, FMath::Max(FMath::Abs(SX * T.X + OX - CalibrateRaw[I].X), FMath::Abs(SY * T.Y + OY - CalibrateRaw[I].Y)));
+		ErrX = FMath::Max(ErrX, FMath::Abs(CalibrateRaw[I].X - T.X));
+		ErrY = FMath::Max(ErrY, FMath::Abs(CalibrateRaw[I].Y - T.Y));
+	}
+	// Four taps that do not agree with each other are a shaky hand, not a skewed screen: leave touches alone.
+	// Otherwise correct anything bigger than a fingertip's wobble, within limits that make sense.
+	const bool bConsistent = Residual < 0.05;
 	const bool bSaneX = SX > 0.8 && SX < 1.25 && FMath::Abs(OX) < 0.15;
 	const bool bSaneY = SY > 0.8 && SY < 1.25 && FMath::Abs(OY) < 0.15;
-	const double ErrX = FMath::Max(FMath::Abs(CalibrateRaw[0].X - T0.X), FMath::Abs(CalibrateRaw[1].X - T1.X));
-	const double ErrY = FMath::Max(FMath::Abs(CalibrateRaw[0].Y - T0.Y), FMath::Abs(CalibrateRaw[1].Y - T1.Y));
-	if (!bSaneX || ErrX < 0.012) { SX = 1; OX = 0; }
-	if (!bSaneY || ErrY < 0.02) { SY = 1; OY = 0; }
+	if (!bConsistent || !bSaneX || ErrX < 0.006) { SX = 1; OX = 0; }
+	if (!bConsistent || !bSaneY || ErrY < 0.01) { SY = 1; OY = 0; }
 	Save->TouchScaleX = (float)SX;
 	Save->TouchOffsetX = (float)OX;
 	Save->TouchScaleY = (float)SY;

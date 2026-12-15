@@ -512,7 +512,7 @@ namespace
 		S.Text.Draw(Page < 2 ? ChapterNames[Page] : TEXT("LEVELS"), S.W * 0.5, S.H * 0.13, S.H * 0.036, WithAlpha(Ink, In), 0.5, 400);
 
 		const int32 N = G.NumLevels();
-		FString Tally = FString::Printf(TEXT("%d of %d lights brought home   ·   %d of %d embers"), G.NumCleared(), N, G.EmbersFound(), G.EmbersTotal());
+		FString Tally = FString::Printf(TEXT("%d of %d lights brought home   ·   %d of %d embers   ·   %d of %d medals"), G.NumCleared(), N, G.EmbersFound(), G.EmbersTotal(), G.MedalsEarned(), G.MedalsTotal());
 		if (G.TotalBestTime() > 0) { Tally += FString::Printf(TEXT("   ·   all levels %s"), *FormatClock(G.TotalBestTime())); }
 		S.Text.Draw(Tally, S.W * 0.5, S.H * 0.19, S.H * 0.021, WithAlpha(Dim, In), 0.5, 120);
 		const int32 Cols = N > 10 ? 6 : 5;
@@ -554,6 +554,19 @@ namespace
 					const bool bGot = G.Save->EmberMask.IsValidIndex(I) && ((G.Save->EmberMask[I] >> K) & 1);
 					const double EX = Bx.Min.X + CellW * 0.08 + K * S.H * 0.017, EY = Bx.Min.Y + CellH * 0.1, ER = S.H * 0.006;
 					S.D.Quad(FVector2D(EX, EY - ER), FVector2D(EX + ER * 0.75, EY), FVector2D(EX, EY + ER), FVector2D(EX - ER * 0.75, EY), bGot ? WithAlpha(Ember, In) : WithAlpha(Faint, In * 0.7));
+				}
+			}
+
+			if (bOpen)
+			{
+				// the level's three medals, down the right edge
+				const int32 Bits = G.Save->Medals.IsValidIndex(I) ? G.Save->Medals[I] : 0;
+				for (int32 K = 0; K < 3; ++K)
+				{
+					const double MX = Bx.Max.X - CellW * 0.09, MY = Bx.Min.Y + CellH * (0.27 + K * 0.1), MR = S.H * 0.0062;
+					S.D.SetBlend(SE_BLEND_Translucent);
+					if ((Bits >> K) & 1) { S.D.Circle(MX, MY, MR, WithAlpha(Ember, In), 12); }
+					else { S.D.Ring(MX, MY, MR * 0.7, MR, WithAlpha(Faint, In * 0.8), WithAlpha(Faint, In * 0.8), 12); }
 				}
 			}
 
@@ -606,7 +619,7 @@ namespace
 		const UHLSaveGame* Sv = G.Save;
 		auto OnOff = [](bool b) { return b ? TEXT("ON") : TEXT("OFF"); };
 		const TCHAR* Touch = Sv->TouchMode == EHLTouchMode::Auto ? TEXT("AUTO") : (Sv->TouchMode == EHLTouchMode::On ? TEXT("ON") : TEXT("OFF"));
-		const double Px = S.H * 0.028, Step = S.H * 0.075, Y = S.H * 0.245;
+		const double Px = S.H * 0.026, Step = S.H * 0.066, Y = S.H * 0.235;
 		S.Button(FString::Printf(TEXT("MUSIC   %s"), OnOff(Sv->bMusic)), S.W * 0.5, Y, Px, EHLAction::ToggleMusic, 0, true, In);
 		S.Button(FString::Printf(TEXT("SOUND   %s"), OnOff(Sv->bSound)), S.W * 0.5, Y + Step, Px, EHLAction::ToggleSound, 0, true, In);
 		S.Button(FString::Printf(TEXT("TOUCH CONTROLS   %s"), Touch), S.W * 0.5, Y + Step * 2, Px, EHLAction::CycleTouch, 0, true, In);
@@ -616,8 +629,10 @@ namespace
 		double Row = 6.0;
 		if (S.Ctx.bShowTouch || S.Ctx.bTouchDevice)
 		{
-			S.Button(TEXT("CALIBRATE TOUCH"), S.W * 0.5, Y + Step * Row, Px, EHLAction::Calibrate, 0, true, In);
-			Row += 1.0;
+			const TCHAR* Size = Sv->PadScale < 0.9f ? TEXT("SMALL") : (Sv->PadScale < 1.1f ? TEXT("NORMAL") : TEXT("LARGE"));
+			S.Button(FString::Printf(TEXT("PAD SIZE   %s"), Size), S.W * 0.5, Y + Step * Row, Px, EHLAction::CyclePadSize, 0, true, In);
+			S.Button(TEXT("CALIBRATE TOUCH"), S.W * 0.5, Y + Step * (Row + 1.0), Px, EHLAction::Calibrate, 0, true, In);
+			Row += 2.0;
 		}
 		S.Button(TEXT("PRIVACY POLICY"), S.W * 0.5, Y + Step * Row, Px, EHLAction::PrivacyPolicy, 0, true, In);
 		S.Button(TEXT("CREDITS"), S.W * 0.5, Y + Step * (Row + 1.0), Px, EHLAction::Credits, 0, true, In);
@@ -667,7 +682,7 @@ namespace
 		S.D.Rect(X - C, Y - W, X + C, Y + W, WithAlpha(Ink, 0.5 * In));
 		S.D.Rect(X - W, Y - C, X + W, Y + C, WithAlpha(Ink, 0.5 * In));
 		S.Text.Draw(TEXT("Touch the light"), S.W * 0.5, S.H * 0.14, S.H * 0.05, WithAlpha(Ink, In), 0.5, 120);
-		S.Text.Draw(G.CalibrateStep == 0 ? TEXT("tap the centre of the glow  ·  1 of 2") : TEXT("and once more  ·  2 of 2"),
+		S.Text.Draw(FString::Printf(TEXT("%s  ·  %d of %d"), G.CalibrateStep == 0 ? TEXT("tap the centre of the glow") : TEXT("and the next one"), G.CalibrateStep + 1, FHLGame::kCalibratePoints),
 			S.W * 0.5, S.H * 0.22, S.H * 0.024, WithAlpha(Dim, In), 0.5, 160);
 		S.Button(TEXT("SKIP"), S.W * 0.5, S.H - S.SafeB() - S.H * 0.09, S.H * 0.026, EHLAction::SkipCalibrate, 0, true, In * 0.8);
 	}
@@ -677,16 +692,48 @@ namespace
 		FHLGame& G = S.Game;
 		const double In = SmoothStep(0.0, 0.25, G.ScreenTime);
 		S.Darken(0.62 * In);
-		S.Text.Draw(TEXT("PAUSED"), S.W * 0.5, S.H * 0.17, S.H * 0.045, WithAlpha(Ink, In), 0.5, 600);
+		S.Text.Draw(G.bWelcome ? TEXT("WELCOME BACK") : TEXT("PAUSED"), S.W * 0.5, S.H * 0.17, S.H * 0.045, WithAlpha(Ink, In), 0.5, 600);
 		S.Text.Draw(FString::Printf(TEXT("%s  ·  %s"), *Roman(G.LevelIndex + 1), UTF8_TO_TCHAR(G.CurrentLevel().Name.c_str())),
 			S.W * 0.5, S.H * 0.24, S.H * 0.024, WithAlpha(Dim, In), 0.5, 200);
 		const double Px = S.H * 0.032, Step = S.H * 0.09, Y = S.H * 0.36;
-		S.Button(TEXT("RESUME"), S.W * 0.5, Y, Px, EHLAction::Resume, 0, true, In);
+		if (G.bWelcome)
+		{
+			const int32 Cairns = (int32)G.CurrentLevel().Checkpoints.size();
+			S.Text.Draw(FString::Printf(TEXT("you stopped at cairn %d of %d"), FMath::Max(0, G.Sim.CheckpointIndex) + 1, Cairns), S.W * 0.5, S.H * 0.295, S.H * 0.022, WithAlpha(Dim, In), 0.5, 160);
+		}
+		S.Button(G.bWelcome ? TEXT("CONTINUE") : TEXT("RESUME"), S.W * 0.5, Y, Px * (G.bWelcome ? 1.15 : 1.0), EHLAction::Resume, 0, true, In);
 		S.Button(TEXT("RESTART FROM CHECKPOINT"), S.W * 0.5, Y + Step, Px, EHLAction::RestartCheckpoint, 0, true, In);
 		S.Button(TEXT("RESTART LEVEL"), S.W * 0.5, Y + Step * 2, Px, EHLAction::RestartLevel, 0, true, In);
 		S.Button(TEXT("LEVELS"), S.W * 0.5, Y + Step * 3, Px, EHLAction::Levels, 0, true, In);
 		S.Button(TEXT("SETTINGS"), S.W * 0.5, Y + Step * 4, Px, EHLAction::Settings, 0, true, In);
 		S.Button(TEXT("QUIT TO TITLE"), S.W * 0.5, Y + Step * 5, Px, EHLAction::QuitToTitle, 0, true, In);
+	}
+
+	// Three medals for a level: a clean run, every ember, a time under par. Lit once earned (ever); the ones
+	// just won say so.
+	void DrawMedals(FScreenCtx& S, double CY, double In)
+	{
+		FHLGame& G = S.Game;
+		const int32 Bits = G.Save->Medals.IsValidIndex(G.LevelIndex) ? G.Save->Medals[G.LevelIndex] : 0;
+		const FString Names[3] = { TEXT("NO FALLS"), TEXT("ALL EMBERS"), FString::Printf(TEXT("UNDER %s"), *FormatClock(G.CurrentLevel().Par)) };
+		S.D.SetTransform(1, 0, 0);
+		for (int32 K = 0; K < 3; ++K)
+		{
+			const double X = S.W * 0.5 + (K - 1) * S.H * 0.34, R = S.H * 0.026;
+			const bool bLit = (Bits >> K) & 1, bNew = (G.NewMedals >> K) & 1;
+			const double Pop = bNew ? 1.0 + 0.25 * FMath::Exp(-(G.ScreenTime - 0.9) * 4.0) * (G.ScreenTime > 0.9 ? 1.0 : 0.0) : 1.0;
+			S.D.SetBlend(SE_BLEND_Translucent);
+			S.D.Ring(X, CY, R * 0.86 * Pop, R * Pop, WithAlpha(bLit ? Ember : Faint, In * (bLit ? 0.95 : 0.6)), WithAlpha(bLit ? Ember : Faint, In * (bLit ? 0.95 : 0.6)), 32);
+			if (bLit)
+			{
+				S.D.Circle(X, CY, R * 0.62 * Pop, WithAlpha(Ember, In * 0.9), 24);
+				S.D.SetBlend(SE_BLEND_Additive);
+				S.D.Glow(X, CY, R * 2.4, FLinearColor(0.45f * (float)In, 0.28f * (float)In, 0.08f * (float)In, 1), FLinearColor(0, 0, 0, 1), 20);
+				S.D.SetBlend(SE_BLEND_Translucent);
+			}
+			S.Text.Draw(Names[K], X, CY + R * 2.3, S.H * 0.019, WithAlpha(bLit ? Ink : Faint, In), 0.5, 80);
+			if (bNew) { S.Text.Draw(TEXT("new"), X, CY + R * 3.8, S.H * 0.017, WithAlpha(Ember, In), 0.5, 200); }
+		}
 	}
 
 	void DrawResults(FScreenCtx& S, bool bEnding)
@@ -709,7 +756,8 @@ namespace
 			S.Text.Draw(TEXT("new best"), S.W * 0.5, Y + S.H * (bEnding ? 0.185 : 0.135), S.H * 0.02, WithAlpha(Ember, SmoothStep(0.6, 1.2, G.ScreenTime)), 0.5, 400);
 		}
 
-		const double Px = S.H * 0.034, BY = S.H * 0.62, Step = S.H * 0.09;
+		DrawMedals(S, S.H * 0.545, SmoothStep(0.4, 1.0, G.ScreenTime));
+		const double Px = S.H * 0.034, BY = S.H * 0.69, Step = S.H * 0.085;
 		const double BIn = SmoothStep(0.5, 1.3, G.ScreenTime);
 		if (bEnding)
 		{
@@ -727,7 +775,7 @@ namespace
 
 	void DrawTouchControls(FScreenCtx& S)
 	{
-		const FHLTouchLayout L = FHLTouchLayout::Compute(S.W, S.H, S.Ctx.Safe);
+		const FHLTouchLayout L = FHLTouchLayout::Compute(S.W, S.H, S.Ctx.Safe, S.Ctx.PadScale);
 		S.D.SetTransform(1, 0, 0);
 		S.D.SetBlend(SE_BLEND_Translucent);
 		auto Pad = [&](const FVector2D& C, double R, bool bDown)
@@ -846,11 +894,11 @@ namespace
 
 // -------------------------------------------------------------------------------------------------
 
-FHLTouchLayout FHLTouchLayout::Compute(double W, double H, const FVector4& Safe)
+FHLTouchLayout FHLTouchLayout::Compute(double W, double H, const FVector4& Safe, double PadScale)
 {
 	FHLTouchLayout L;
-	L.Radius = H * 0.095;
-	L.JumpRadius = H * 0.12;
+	L.Radius = H * 0.095 * PadScale;
+	L.JumpRadius = H * 0.12 * PadScale;
 	const double Y = H - Safe.W - H * 0.16;
 	L.Left = FVector2D(Safe.X + H * 0.16, Y);
 	L.Right = FVector2D(Safe.X + H * 0.16 + L.Radius * 2.5, Y);

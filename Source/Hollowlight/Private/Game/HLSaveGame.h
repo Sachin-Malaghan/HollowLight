@@ -34,6 +34,8 @@ public:
 	UPROPERTY() float LastTime = 0.f;          // the clock and the falls at that checkpoint, so a resumed run is honest
 	UPROPERTY() int32 LastDeaths = 0;
 	UPROPERTY() TArray<int32> EmberMask;       // per level: one bit for each ember found
+	UPROPERTY() TArray<int32> Medals;          // per level: bit 0 no falls, bit 1 all embers, bit 2 under par time
+	UPROPERTY() float PadScale = 1.f;          // size of the on-screen touch pads (0.85 / 1 / 1.2)
 
 	UPROPERTY() bool bMusic = true;
 	UPROPERTY() bool bSound = true;

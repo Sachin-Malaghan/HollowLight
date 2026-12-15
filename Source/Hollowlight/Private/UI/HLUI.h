@@ -14,7 +14,7 @@ struct FHLTouchLayout
 	FVector2D Left, Right, Jump, Slide, Act;   // centres (pixels)
 	double Radius = 0, JumpRadius = 0;
 
-	static FHLTouchLayout Compute(double W, double H, const FVector4& Safe);
+	static FHLTouchLayout Compute(double W, double H, const FVector4& Safe, double PadScale = 1.0);
 	bool HitLeft(const FVector2D& P) const;
 	bool HitRight(const FVector2D& P) const;
 	bool HitJump(const FVector2D& P) const;
@@ -31,6 +31,7 @@ struct FHLUiContext
 	bool bShowTouch = false;
 	bool bTouchDevice = false;
 	bool bLeftDown = false, bRightDown = false, bJumpDown = false, bSlideDown = false, bActDown = false;
+	double PadScale = 1.0;                      // the player's pad size setting
 	bool bMenuTouchDown = false;               // a finger is on the screen outside the control pads
 	FVector2D MenuTouch = FVector2D::ZeroVector;
 	FVector4 Safe = FVector4(0, 0, 0, 0);   // left, top, right, bottom insets (pixels)

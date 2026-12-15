@@ -62,6 +62,7 @@ void AHLHUD::DrawHUD()
 		Ctx.bSlideDown = PC->bTouchSlide;
 		Ctx.bActDown = PC->bTouchAct;
 		Ctx.bMenuTouchDown = PC->bMenuTouchDown;
+		Ctx.PadScale = PC->Save->PadScale;
 		Ctx.MenuTouch = PC->MenuTouch;
 		Ctx.Safe = PC->SafeArea;
 		FHLUI::Draw(D, Canvas, Game, Ctx);

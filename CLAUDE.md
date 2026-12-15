@@ -264,6 +264,24 @@ wolf's paws and growl, the dog's patter and panting, the ghost's moan, the rush 
 re-fired on a timer while its source is within earshot, louder the nearer it is. One-off happenings stay sim
 events (`OnSimEvent`): hammer slam, vent lighting, flood starting, howl, whistle, bark, rope/ladder steps.
 
+## Round 5 (2026-12-15, version 3.1.0): resume on launch, touch, medals, death sounds
+
+- **Opening the app on a run in progress** (`FHLGame::Init`): goes straight back into the saved level at its last
+  cairn (clock and falls restored), held on a "WELCOME BACK / CONTINUE" screen (`bWelcome`, Paused) so the first
+  thing pressed is not a hazard. New players and scripted runs (`-HLCapture`, `-HLTrailer`, `-HLLevel=`) still
+  start at the title. Test `Hollowlight.Save.*`.
+- **Touch**: calibration now takes four taps (two columns x two rows) and fits scale and offset by least squares;
+  it ignores corrections under 0.6% / 1% of the screen and refuses four taps that disagree (shaky hand).
+  Settings: PAD SIZE small/normal/large (`UHLSaveGame::PadScale`, `FHLTouchLayout::Compute(..., PadScale)`).
+  Test `Hollowlight.Touch.*` feeds it a screen skewed 3-4% and checks the fit recovers it.
+- **Medals** (`UHLSaveGame::Medals`, `FLevelDef::Par`): per level, no falls / all embers / under par (par = 2x what the
+  autopilot needs, from the harness times; the test checks the autopilot always beats it). Shown on the results
+  screen and level cards; level select totals them. A new level needs its harness time added to the table at the
+  end of `BuildLevels`.
+- **Death sounds by cause** (`EEvent::Death`'s Strength = the `EDeath` value): fall (whistle and far thud), jaws,
+  log, water, ghost, machine, fire, wolf - each with the lantern going out underneath and a short cry.
+- Money and next updates: `ADS_PLAN.md` (a plan; no ads are in the game).
+
 ## Checklist
 
 - [x] Core sim, twenty-one levels, autopilot; harness + automation tests green
