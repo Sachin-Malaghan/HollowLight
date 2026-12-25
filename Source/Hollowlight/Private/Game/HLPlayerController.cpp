@@ -227,6 +227,7 @@ void AHLPlayerController::BeginPlay()
 	if (bTrailer)
 	{
 		Game.bTrailer = true;
+		Game.bTrailerSoon = FParse::Param(Cmd, TEXT("HLTrailerSoon"));
 		Game.bNoSave = true;
 		Game.bHideUI = true;
 		Save->bMusic = Save->bSound = true;

@@ -975,9 +975,12 @@ void FHLUI::DrawTrailer(FHLDraw& D, UCanvas* Canvas, FHLGame& Game, const FHLUiC
 		const double TitleH = S.H * 0.095;
 		FHLUI::DrawSerifWord(D, TEXT("EMBERHOME"), S.W * 0.5, S.H * 0.44, TitleH, TitleH * 0.42, WithAlpha(Ink, A));
 		S.Text.Draw(TEXT("bring the light home"), S.W * 0.5, S.H * 0.44 + TitleH * 0.7, S.H * 0.036, WithAlpha(Dim, A), 0.5, 420);
-		const double B = SmoothStep(0.9, 1.6, T);
-		S.Text.Draw(TEXT("COMING SOON"), S.W * 0.5, S.H * 0.72, S.H * 0.07, WithAlpha(Ember, B), 0.5, 700);
-		S.Text.Draw(TEXT("to Google Play"), S.W * 0.5, S.H * 0.81, S.H * 0.034, WithAlpha(Dim, B), 0.5, 300);
+		if (Game.bTrailerSoon)
+		{
+			const double B = SmoothStep(0.9, 1.6, T);
+			S.Text.Draw(TEXT("COMING SOON"), S.W * 0.5, S.H * 0.72, S.H * 0.07, WithAlpha(Ember, B), 0.5, 700);
+			S.Text.Draw(TEXT("to Google Play"), S.W * 0.5, S.H * 0.81, S.H * 0.034, WithAlpha(Dim, B), 0.5, 300);
+		}
 	}
 	else if (!Game.TrailerCaption.IsEmpty())
 	{

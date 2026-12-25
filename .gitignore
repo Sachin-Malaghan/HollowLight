@@ -21,3 +21,4 @@ Build/Android_*/
 *.jks
 Config/Android/AndroidEngine.ini
 Marketing/*.mp4
+Marketing/PlayStore_images/

@@ -63,19 +63,20 @@ $bmp.Dispose()
 
 # ---- Phone screenshots (16:9 and 2:1, both within Play's 2:1 limit) ----
 $shots = [ordered]@{
-    '01-title' = @('desktop_01_title', 1600, 900)
-    '02-edge-of-the-wood' = @('desktop_10_level01_log', 1600, 900)
-    '03-touch-controls' = @('phone_20_hud_card', 1440, 720)
-    '04-a-stray' = @('desktop_11_level02_slope', 1600, 900)
-    '05-the-warehouse' = @('desktop_15_level06_racking', 1600, 900)
-    '06-sidings' = @('desktop_16_level07_wagon', 1600, 900)
-    '07-the-mountain' = @('desktop_18_level09_chasm', 1600, 900)
-    '08-homecoming' = @('desktop_23_ending', 1600, 900)
+    '01-edge-of-the-wood' = @('desktop_10_level01_log', 1600, 900)
+    '02-the-foundry' = @('desktop_44_level16_catwalk', 1600, 900)
+    '03-the-mountain' = @('desktop_18_level09_chasm', 1600, 900)
+    '04-the-ghost' = @('desktop_36_ghost', 1600, 800, 0.0)   # cropped from the top: loses the keyboard hint at the bottom
+    '05-the-rope-bridge' = @('desktop_41_level13_bridge', 1600, 900)
+    '06-the-sawmill' = @('desktop_42_level14_hammers', 1600, 900)
+    '07-the-quarry' = @('desktop_40_level12_rope', 1600, 900)
+    '08-sidings' = @('desktop_16_level07_wagon', 1600, 900)
 }
 foreach ($k in $shots.Keys) {
     $s = $shots[$k]
     $img = Load $s[0]
-    $r = Fill $img $s[1] $s[2] 0.5 0.5
+    $fy = 0.5; if ($s.Count -gt 3) { $fy = $s[3] }
+    $r = Fill $img $s[1] $s[2] 0.5 $fy
     $r[1].Dispose(); $img.Dispose()
     $r[0].Save((Join-Path $out "screenshot-$k.jpg"), $jpeg, $q)
     $r[0].Dispose()

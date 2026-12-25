@@ -159,6 +159,7 @@ public:
 	bool bHideUI = false;
 	// Trailer (-HLTrailer): a caption under each clip, then the closing card.
 	bool bTrailer = false;
+	bool bTrailerSoon = false;   // -HLTrailerSoon: "coming soon" on the closing card (left off for the store video)
 	FString TrailerCaption;
 	double TrailerClipTime = 0, TrailerClipLen = 1;
 	double TrailerCard = 0;      // 0..1 as the closing card comes up
