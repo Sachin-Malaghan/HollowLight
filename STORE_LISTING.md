@@ -30,6 +30,11 @@ A child in a scarf carries the only warm thing left — a lantern — through tw
 
 Bring the light home.
 
+## What's new (3.1.1)
+
+Fixed: progress was not being saved on phones. The game now remembers your level, checkpoint, embers, medals,
+settings and touch calibration after you close it.
+
 ## What's new (3.1.0)
 
 Open the game and you are back where you stopped, with your clock and falls as they were. More accurate touch

@@ -1,6 +1,8 @@
 // EMBERHOME: automation tests - every level (and every checkpoint start) can be finished,
 // and the core physics rules from the spec hold. (CLAUDE.md: Testing)
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 #include "Core/HLAutopilot.h"
 #include "Core/HLLevel.h"
@@ -367,6 +369,16 @@ bool FHLCalibration::RunTest(const FString& Parameters)
 	TestTrue(TEXT("horizontal offset recovered"), FMath::IsNearlyEqual(Save->TouchOffsetX, (float)OX, 0.005f));
 	TestTrue(TEXT("vertical scale recovered"), FMath::IsNearlyEqual(Save->TouchScaleY, (float)SY, 0.005f));
 	TestTrue(TEXT("vertical offset recovered"), FMath::IsNearlyEqual(Save->TouchOffsetY, (float)OY, 0.005f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHLAndroidSavePath, "Hollowlight.Save.AndroidSavesToTheAppsOwnFolder", HLTests::Flags)
+bool FHLAndroidSavePath::RunTest(const FString& Parameters)
+{
+	// Shared storage is closed to apps on Android 11+; with this off, nothing the player does is ever saved.
+	FString Ini;
+	TestTrue(TEXT("DefaultEngine.ini read"), FFileHelper::LoadFileToString(Ini, *(FPaths::ProjectConfigDir() / TEXT("DefaultEngine.ini"))));
+	TestTrue(TEXT("bUseExternalFilesDir is on"), Ini.Contains(TEXT("\nbUseExternalFilesDir=True")));
 	return true;
 }
 

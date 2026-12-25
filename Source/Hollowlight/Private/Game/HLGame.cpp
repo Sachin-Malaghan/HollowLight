@@ -58,6 +58,7 @@ void FHLGame::Init(UHLSaveGame* InSave, IHLAudioSink* InAudio, bool bTouchDevice
 	int32 ScratchLevel = 0;
 	const bool bScripted = FParse::Param(Cmd, TEXT("HLCapture")) || FParse::Param(Cmd, TEXT("HLTrailer")) || FParse::Value(Cmd, TEXT("HLLevel="), ScratchLevel);
 	const bool bRunInProgress = Save->LastCheckpoint >= 0 || Save->LastLevel > 0;
+	UE_LOG(LogTemp, Display, TEXT("EMBERHOME: loaded progress: level %d, cairn %d, unlocked %d"), Save->LastLevel + 1, Save->LastCheckpoint + 1, Save->UnlockedLevels);
 	if (!bScripted && bRunInProgress)
 	{
 		StartLevel(Save->LastLevel, Save->LastCheckpoint);
@@ -311,7 +312,10 @@ FString FHLGame::WantedNote() const
 
 void FHLGame::SaveProgress()
 {
-	if (Save && !bNoSave) { UGameplayStatics::SaveGameToSlot(Save, UHLSaveGame::SlotName, 0); }
+	if (Save && !bNoSave && !UGameplayStatics::SaveGameToSlot(Save, UHLSaveGame::SlotName, 0))
+	{
+		UE_LOG(LogTemp, Error, TEXT("EMBERHOME: progress could NOT be saved"));
+	}
 }
 
 void FHLGame::StartLevel(int32 Index, int32 Checkpoint)

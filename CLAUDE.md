@@ -282,6 +282,10 @@ events (`OnSimEvent`): hammer slam, vent lighting, flood starting, howl, whistle
   log, water, ghost, machine, fire, wolf - each with the lantern going out underneath and a short cry.
 - Money and next updates: `ADS_PLAN.md` (a plan; no ads are in the game).
 
+**Android saves (fixed 3.1.1, 2026-12-25):** `bUseExternalFilesDir=True` is essential. Without it Unreal saves to
+`/sdcard/UnrealGame`, which Android 11+ blocks: versions up to 3.1.0 never saved anything on a phone (progress,
+settings, touch calibration), and it failed silently. In Shipping the flag means the app's private internal folder.
+
 ## Checklist
 
 - [x] Core sim, twenty-one levels, autopilot; harness + automation tests green
