@@ -1,10 +1,21 @@
-# Builds Google Play store graphics from the capture screenshots (Tools\Validation\capture.ps1 [-Phone]).
+# Builds Google Play store graphics. With -Shoot it first takes the pictures (1920x1080, touch controls, no window),
+# with the lantern further grown in the later levels; without it, the last ones taken are used.
+param([switch]$Shoot)
 # Output: Build/Android/PlayStore/ (feature graphic 1024x500, screenshots <= 2:1, icon 512).
 Add-Type -AssemblyName System.Drawing
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $src = Join-Path $root 'Saved\Screenshots\WindowsEditor'
 $out = Join-Path $root 'Build\Android\PlayStore'
 New-Item -ItemType Directory -Force $out | Out-Null
+if ($Shoot) {
+    $engine = if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }
+    $runs = @(@('s1', '10_level01_log+18_level09_chasm+41_', 2, 6), @('s2', '03_levels+42_level14_hammers+44_level16_catwalk', 5, 15), @('s3', '36_ghost+45_level17_leap', 4, 16))
+    $procs = foreach ($r in $runs) {
+        Start-Process "$engine\Engine\Binaries\Win64\UnrealEditor.exe" -PassThru -ArgumentList ("`"$root\Hollowlight.uproject`" -game -RenderOffscreen -windowed -ForceRes -ResX=1920 -ResY=1080 " +
+            "-nosplash -unattended -HLForceTouch -HLCapture -HLCaptureTag=$($r[0]) -HLCaptureOnly=$($r[1]) -HLRank=$($r[2]) -HLCleared=$($r[3]) `"-abslog=$root\Saved\Logs\Shoot_$($r[0]).log`"")
+    }
+    $procs | Wait-Process
+}
 
 $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
 $q = New-Object System.Drawing.Imaging.EncoderParameters 1
@@ -12,7 +23,7 @@ $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawin
 
 function Load([string]$name) {
     $p = Join-Path $src "Hollowlight_$name.png"
-    if (-not (Test-Path $p)) { throw "missing screenshot $p - run Tools\Validation\capture.ps1 first" }
+    if (-not (Test-Path $p)) { throw "missing screenshot $p - run this script with -Shoot" }
     [System.Drawing.Image]::FromFile($p)
 }
 
@@ -42,7 +53,7 @@ function Tracked($g, [string]$text, $font, $brush, [double]$cx, [double]$cy, [do
 }
 
 # ---- Feature graphic 1024 x 500 ----
-$img = Load 'desktop_10_level01_log'
+$img = Load 's1_10_level01_log'
 $r = Fill $img 1024 500 0.42 0.62
 $bmp = $r[0]; $g = $r[1]
 $shade = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.Rectangle 0, 0, 1024, 500), ([System.Drawing.Color]::FromArgb(150, 0, 0, 0)), ([System.Drawing.Color]::FromArgb(40, 0, 0, 0)), 90
@@ -63,15 +74,16 @@ $bmp.Dispose()
 
 # ---- Phone screenshots (16:9 and 2:1, both within Play's 2:1 limit) ----
 $shots = [ordered]@{
-    '01-edge-of-the-wood' = @('desktop_10_level01_log', 1600, 900)
-    '02-the-foundry' = @('desktop_44_level16_catwalk', 1600, 900)
-    '03-the-mountain' = @('desktop_18_level09_chasm', 1600, 900)
-    '04-the-ghost' = @('desktop_36_ghost', 1600, 800, 0.0)   # cropped from the top: loses the keyboard hint at the bottom
-    '05-the-rope-bridge' = @('desktop_41_level13_bridge', 1600, 900)
-    '06-the-sawmill' = @('desktop_42_level14_hammers', 1600, 900)
-    '07-the-quarry' = @('desktop_40_level12_rope', 1600, 900)
-    '08-sidings' = @('desktop_16_level07_wagon', 1600, 900)
+    '01-edge-of-the-wood' = @('s1_10_level01_log', 1920, 1080)
+    '02-wolf-wood' = @('s3_45_level17_leap', 1920, 1080)
+    '03-the-foundry' = @('s2_44_level16_catwalk', 1920, 1080)
+    '04-the-rope-bridge' = @('s1_41_level13_bridge', 1920, 1080)
+    '05-twenty-one-levels' = @('s2_03_levels_chapter2', 1920, 1080)
+    '06-the-ghost' = @('s3_36_ghost', 1920, 1080)
+    '07-the-sawmill' = @('s2_42_level14_hammers', 1920, 1080)
+    '08-the-mountain' = @('s1_18_level09_chasm', 1920, 1080)
 }
+Remove-Item (Join-Path $out 'screenshot-*.jpg')
 foreach ($k in $shots.Keys) {
     $s = $shots[$k]
     $img = Load $s[0]

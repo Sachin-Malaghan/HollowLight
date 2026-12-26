@@ -303,6 +303,8 @@ Research and reasons: `DESIGN_NOTES.md`. Nothing is copied from LIMBO; it is a r
   or arrow keys. Opened from Pause, the run is stored first and taken out again on Back.
 - **Quiet screen**: timer off by default, embers fade out, touch pads are marks after level 2, script lines from level 6
   only after 10 s in one place or 2 falls there (Settings > HINTS: WHEN STUCK / ALWAYS).
+- Store pictures: `Tools/Build/store_graphics.ps1 -Shoot` (takes and builds all eight and the banner). Trailer: see the top of
+  `Tools/Marketing/make_trailer.py`; add `-RenderOffscreen -ResX=1920 -ResY=1080`; preview at 640x360 first.
 - Capture a few shots only: `-HLCaptureOnly=02_+22_`. `run_tests.ps1` runs the suite in parallel groups and fails if
   any test in the sources did not report.
 

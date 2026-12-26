@@ -104,19 +104,23 @@ namespace
 		float Seconds;
 		const TCHAR* Caption;
 		bool bLinger;       // stand still so the ghost comes
+		int32 Rank;         // the lantern carried in this clip: it grows through the film
+		int32 GrowTo = -1;  // and in one clip it is seen to grow
+		float Skip = 0;     // seconds of the level already played when the clip opens
 	};
 
 	// The best of both chapters in thirty seconds. Each clip starts at a cairn just before something happens.
 	const FTrailerClip TrailerScript[] = {
-		{ 0, 4, 2.6f, TEXT("A child. A lantern."), false },
-		{ 1, 0, 2.6f, TEXT("A stray who stays."), false },
-		{ 8, 5, 3.2f, TEXT("Mountains to climb, and to fall from."), false },
-		{ 12, 2, 3.4f, TEXT("Bridges that will not hold."), false },
-		{ 13, 2, 2.8f, TEXT("Machines that never stopped."), false },
-		{ 15, 2, 3.6f, TEXT("Fire."), false },
-		{ 5, 0, 2.6f, TEXT("Things that come for the light."), true },
-		{ 16, 1, 4.2f, TEXT("And things that hunt."), false },
-		{ -2, 0, 5.0f, TEXT(""), false },
+		{ 0, 4, 2.6f, TEXT("A child. A lantern."), false, 0 },
+		{ 1, 0, 2.6f, TEXT("A stray who stays."), false, 0 },
+		{ 8, 5, 2.9f, TEXT("Mountains to climb, and to fall from."), false, 1 },
+		{ 9, 3, 3.2f, TEXT("A light that grows as you carry it."), false, 1, 4 },
+		{ 12, 2, 2.9f, TEXT("Bridges that will not hold."), false, 4 },
+		{ 13, 2, 2.6f, TEXT("Machines that never stopped."), false, 4 },
+		{ 15, 2, 2.8f, TEXT("Fire."), false, 5 },
+		{ 5, 0, 2.5f, TEXT("Things that come for the light."), true, 5 },
+		{ 16, 1, 3.6f, TEXT("And things that hunt."), false, 6, -1, 4.6f },
+		{ -2, 0, 4.3f, TEXT(""), false, 6 },
 	};
 
 	const FCaptureShot CaptureScript[] = {
@@ -158,6 +162,7 @@ namespace
 		{ 15, 0, EHLScreen::Playing, true, 2.6f, TEXT("44_level16_vents") },
 		{ 15, 2, EHLScreen::Playing, true, 3.4f, TEXT("44_level16_catwalk") },
 		{ 16, 1, EHLScreen::Playing, false, 4.5f, TEXT("45_level17_wolf") },
+		{ 16, 1, EHLScreen::Playing, false, 6.4f, TEXT("45_level17_leap") },
 		{ 17, 1, EHLScreen::Playing, true, 6.5f, TEXT("46_level18_shaft") },
 		{ 18, 0, EHLScreen::Playing, true, 4.6f, TEXT("47_level19_firebridge") },
 		{ 19, 1, EHLScreen::Playing, true, 7.0f, TEXT("48_level20_pack") },
@@ -242,7 +247,16 @@ void AHLPlayerController::BeginPlay()
 		Game.bAutopilotInPlay = true;
 		FParse::Value(Cmd, TEXT("HLCaptureTag="), CaptureTag);
 		Save->UnlockedLevels = Game.NumLevels();
-		for (int32 I = 0; I < Save->BestTimes.Num(); ++I) { Save->BestTimes[I] = I < 6 ? 20.f + I * 2.3f : 0.f; }
+		// A made-up save part-way through: -HLCleared=N levels done, with some of their embers and medals.
+		int32 Cleared = 6;
+		FParse::Value(Cmd, TEXT("HLCleared="), Cleared);
+		for (int32 I = 0; I < Save->BestTimes.Num(); ++I)
+		{
+			const bool bDone = I < Cleared;
+			Save->BestTimes[I] = bDone ? (float)HL::GetLevels()[I].Par * 0.72f + I * 0.37f : 0.f;
+			if (Save->EmberMask.IsValidIndex(I)) { Save->EmberMask[I] = bDone ? (I % 3 == 1 ? 5 : 7) : 0; }
+			if (Save->Medals.IsValidIndex(I)) { Save->Medals[I] = bDone ? (I % 3 == 1 ? 4 : 6) : 0; }
+		}
 	}
 }
 
@@ -492,6 +506,13 @@ void AHLPlayerController::TickTrailer(float DeltaTime)
 	constexpr int32 NumClips = UE_ARRAY_COUNT(TrailerScript);
 	if (TrailerClip >= 0) { TrailerClock += DeltaTime; }
 	Game.TrailerClipTime += DeltaTime;
+	if (TrailerClip >= 0 && TrailerClip < NumClips && TrailerScript[TrailerClip].GrowTo >= 0 && Game.TrailerClipTime > 1.1) { Game.DebugRank = TrailerScript[TrailerClip].GrowTo; }
+	if (TrailerClip >= 0 && TrailerClip < NumClips && TrailerScript[TrailerClip].bLinger && Game.Sim.Ghost.State == 1)
+	{
+		// It rises just out of sight in the game; a short clip needs it in the picture from the start.
+		HL::FGhost& G = Game.Sim.Ghost;
+		G.X = FMath::Clamp(G.X, Game.Sim.P.X - 150.0, Game.Sim.P.X + 150.0);
+	}
 	if (TrailerClip >= 0 && TrailerClock < TrailerClipEnd) { return; }
 
 	++TrailerClip;
@@ -509,6 +530,9 @@ void AHLPlayerController::TickTrailer(float DeltaTime)
 	Game.TrailerCaption = C.Caption;
 	Game.TrailerClipTime = 0;
 	Game.TrailerClipLen = C.Seconds;
+	Game.DebugRank = Game.LanternRank = C.Rank;
+	Game.RankShown = C.Rank;
+	Game.RankStamp = -100;
 	if (C.Level == -2)
 	{
 		Game.StartAttract(0);
@@ -518,7 +542,8 @@ void AHLPlayerController::TickTrailer(float DeltaTime)
 	{
 		Game.bAutopilotInPlay = !C.bLinger;
 		Game.StartLevel(C.Level, C.Checkpoint);
-		if (C.bLinger) { Game.Sim.Linger = HL::kGhostWait - 0.2; }
+		if (C.Skip > 0) { Game.SkipAhead(C.Skip); }
+		if (C.bLinger) { Game.Sim.Linger = Game.Sim.Level->GhostWait - 0.02; }
 	}
 }
 
@@ -586,7 +611,7 @@ void AHLPlayerController::TickCapture(float DeltaTime)
 		else
 		{
 			Game.StartLevel(S.Level, S.Checkpoint);
-			if (S.bLinger) { Game.Sim.Linger = HL::kGhostWait - 1.0; }
+			if (S.bLinger) { Game.Sim.Linger = Game.Sim.Level->GhostWait - 1.0; }
 		}
 	}
 	else

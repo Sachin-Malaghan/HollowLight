@@ -91,6 +91,7 @@ public:
 	// Flow
 	void StartLevel(int32 Index, int32 Checkpoint = -1);
 	void StartAttract(int32 Index, int32 Checkpoint = -1);
+	void SkipAhead(double Seconds);                 // trailer only: the autopilot plays on unseen, then anything chasing is brought into the picture
 	void OpenLevels(int32 Target);                  // the level select: the world of the chosen level, playing itself
 	void GoTo(EHLScreen NewScreen);
 	void Activate(const FHLButton& Button);

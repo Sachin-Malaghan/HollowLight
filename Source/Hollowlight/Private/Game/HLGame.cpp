@@ -384,6 +384,21 @@ void FHLGame::StartLevel(int32 Index, int32 Checkpoint)
 	GoTo(EHLScreen::Playing);
 }
 
+void FHLGame::SkipAhead(double Seconds)
+{
+	for (int32 I = 0; I < (int32)(Seconds / HL::kStep); ++I)
+	{
+		const FInput In = Pilot.Decide(Sim);
+		Sim.Events.clear();
+		Sim.Step(In);
+	}
+	Sim.Events.clear();
+	for (HL::FChaser& C : Sim.Chasers) { if (C.State == 1) { C.X = FMath::Max(C.X, Sim.P.X - 140.0); } }
+	PrevX = RenderX = Sim.P.X;
+	PrevY = RenderY = Sim.P.Y;
+	UpdateCamera(0, true);
+}
+
 void FHLGame::StartAttract(int32 Index, int32 Checkpoint)
 {
 	LevelIndex = FMath::Clamp(Index, 0, NumLevels() - 1);

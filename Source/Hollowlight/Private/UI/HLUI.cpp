@@ -924,10 +924,10 @@ void FHLUI::DrawTrailer(FHLDraw& D, UCanvas* Canvas, FHLGame& Game, const FHLUiC
 	if (Game.TrailerCard > 0)
 	{
 		const double A = Game.TrailerCard;
-		S.Darken(0.55 * A);
+		S.Darken(0.72 * A);
 		const double TitleH = S.H * 0.095;
 		FHLUI::DrawSerifWord(D, TEXT("EMBERHOME"), S.W * 0.5, S.H * 0.44, TitleH, TitleH * 0.42, WithAlpha(Ink, A));
-		S.Text.Draw(TEXT("bring the light home"), S.W * 0.5, S.H * 0.44 + TitleH * 0.7, S.H * 0.036, WithAlpha(Dim, A), 0.5, 420);
+		S.Text.Draw(TEXT("bring the light home"), S.W * 0.5, S.H * 0.44 + TitleH * 0.7, S.H * 0.04, WithAlpha(Ink, A * 0.9), 0.5, 420);
 		if (Game.bTrailerSoon)
 		{
 			const double B = SmoothStep(0.9, 1.6, T);
