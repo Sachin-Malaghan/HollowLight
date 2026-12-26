@@ -17,10 +17,10 @@ enum class EHLAction : uint8
 {
 	None, Play, Levels, Settings, Credits, Back, SelectLevel, Resume, RestartCheckpoint, RestartLevel,
 	QuitToTitle, NextLevel, Replay, ToggleMusic, ToggleSound, CycleTouch, ToggleGrain, ToggleFlashing,
-	Pause, PlayAgain, Quit, PrivacyPolicy, Calibrate, SkipCalibrate, ToggleTimer, PageLevels, CyclePadSize
+	Pause, PlayAgain, Quit, PrivacyPolicy, Calibrate, SkipCalibrate, ToggleTimer, StripTo, CyclePadSize, ToggleHints
 };
 
-enum class EHLUiSound : uint8 { Move, Select, Back };
+enum class EHLUiSound : uint8 { Move, Select, Back, Grow };
 
 // Sounds of things that are simply going on near the child (a blade turning, a fire burning, a wolf's
 // feet), as opposed to things that happen once (those are sim events). FHLGame decides when; the synth how.
@@ -56,6 +56,8 @@ struct FHLMenuInput
 	bool Confirm = false, Back = false, Pause = false;
 	bool bPointerValid = false;
 	bool bPointerMoved = false;
+	double DragX = 0;              // horizontal pixels a held finger / mouse moved this frame
+	bool bDragging = false;        // a finger (or the left button) is held on a menu
 	bool bClick = false;           // mouse click or tap released this frame
 	FVector2D Pointer = FVector2D::ZeroVector;
 	FVector2D RawPointer = FVector2D::ZeroVector;   // before touch calibration is applied
@@ -88,7 +90,8 @@ public:
 
 	// Flow
 	void StartLevel(int32 Index, int32 Checkpoint = -1);
-	void StartAttract(int32 Index);
+	void StartAttract(int32 Index, int32 Checkpoint = -1);
+	void OpenLevels(int32 Target);                  // the level select: the world of the chosen level, playing itself
 	void GoTo(EHLScreen NewScreen);
 	void Activate(const FHLButton& Button);
 	void OnAppBackground();
@@ -111,7 +114,9 @@ public:
 	EHLScreen Screen = EHLScreen::Title;
 	EHLScreen ReturnScreen = EHLScreen::Title;   // where Back from Settings goes
 	int32 LevelIndex = 0;
-	int32 LevelPage = 0;         // which chapter the level select is showing
+	// Level select: a strip of numerals; the level under the middle plays full-screen behind it.
+	int32 StripTarget = 0, StripShown = -1;
+	double StripPos = 0, StripFade = 0, StripDrag = 0;
 	static constexpr int32 kChapterSize = 11;
 	int32 NumChapters() const { return (NumLevels() + kChapterSize - 1) / kChapterSize; }
 	bool bAttract = true;
@@ -141,6 +146,22 @@ public:
 	bool bWelcome = false;       // the app was just opened on a run in progress: "welcome back"
 	int32 ResultMedals = 0, NewMedals = 0;    // medals earned in the run just finished, and which of them are new
 	int32 MedalsEarned() const;
+
+	// The lantern grows: light is earned by clearing levels (2), finding embers (1) and winning medals (1).
+	// Its rank widens the pool of light, feeds the flame, lengthens the scarf and adds sparks.
+	static constexpr int32 kRanks = 7;
+	int32 LightPoints() const { return NumCleared() * 2 + EmbersFound() + MedalsEarned(); }
+	static int32 RankFor(int32 Points);
+	static int32 RankAt(int32 Rank);               // points needed for that rank
+	static const TCHAR* RankName(int32 Rank);
+	int32 LanternRank = 0;                         // now
+	int32 DebugRank = -1;                          // -HLRank=N: look at a lantern of that rank
+	double MenuLift = 0;                           // the picture rides higher behind the level select, clear of the words
+	double RankShown = 0;                          // eased toward it, for the renderer
+	double RankStamp = -100;                       // RealTime when it last grew
+	int32 PointsAtStart = 0;                       // when this level was started, for the results screen
+	double EmberStamp = -100;                      // RealTime when an ember was last taken (the pips show themselves)
+	double NoteWait = 0;                           // seconds spent where the current script line applies
 	int32 MedalsTotal() const { return NumLevels() * 3; }
 	FString NoteText;            // the script line shown at the top right (FLevelDef::Notes, or the ghost warning)
 	double NoteAlpha = 0;
@@ -178,6 +199,10 @@ private:
 	void Back();
 	void CompleteLevel();
 	FString WantedNote() const;
+	void StoreRun();
+	void TickStrip(double Dt, const FHLMenuInput& Menu);
+	int32 NoteIndex = -1;
+	EHLScreen CalibrateReturn = EHLScreen::Title;
 	void Burst(double X, double Y, int32 Count, double Speed, double Up, double Size, double Life, float Grey, float Alpha, double Gravity, bool bGrow, bool bWarm = false);
 	void OnEventJuice(const HL::FEvent& E);
 	void TickAmbient(double Dt);

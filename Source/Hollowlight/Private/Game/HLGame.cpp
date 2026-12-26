@@ -40,12 +40,14 @@ void FHLGame::Init(UHLSaveGame* InSave, IHLAudioSink* InAudio, bool bTouchDevice
 	if (Save->BestDeaths.Num() < NumLevels()) { Save->BestDeaths.SetNumZeroed(NumLevels()); }
 	Save->UnlockedLevels = FMath::Clamp(Save->UnlockedLevels, 1, NumLevels());
 	Save->LastLevel = FMath::Clamp(Save->LastLevel, 0, Save->UnlockedLevels - 1);
-	StartAttract(0);
+	LanternRank = RankFor(LightPoints());
+	RankShown = LanternRank;
+	StartAttract(Save->LastLevel);
 	GoTo(EHLScreen::Title);
 	if (bTouchDevice && !Save->bTouchCalibrated)
 	{
 		// First run on a phone: two taps on "the light" measure how this screen reports touches.
-		ReturnScreen = EHLScreen::Title;
+		CalibrateReturn = EHLScreen::Title;
 		CalibrateStep = 0;
 		GoTo(EHLScreen::Calibrate);
 		return;
@@ -65,6 +67,25 @@ void FHLGame::Init(UHLSaveGame* InSave, IHLAudioSink* InAudio, bool bTouchDevice
 		GoTo(EHLScreen::Paused);
 		bWelcome = true;
 	}
+}
+
+int32 FHLGame::RankAt(int32 Rank)
+{
+	static const int32 Need[kRanks] = { 0, 4, 12, 26, 46, 72, 104 };
+	return Need[FMath::Clamp(Rank, 0, kRanks - 1)];
+}
+
+int32 FHLGame::RankFor(int32 Points)
+{
+	int32 R = 0;
+	while (R + 1 < kRanks && Points >= RankAt(R + 1)) { ++R; }
+	return R;
+}
+
+const TCHAR* FHLGame::RankName(int32 Rank)
+{
+	static const TCHAR* Names[kRanks] = { TEXT("A Spark"), TEXT("A Small Flame"), TEXT("A Steady Flame"), TEXT("A Bright Flame"), TEXT("A Hearth"), TEXT("A Beacon"), TEXT("Daybreak") };
+	return Names[FMath::Clamp(Rank, 0, kRanks - 1)];
 }
 
 int32 FHLGame::MedalsEarned() const
@@ -303,6 +324,9 @@ FString FHLGame::WantedNote() const
 	if (Screen != EHLScreen::Playing || bAttract || Sim.Phase != EPhase::Playing) { return FString(); }
 	if (Sim.Ghost.State == 1) { return TEXT("Something has come for the light.\nWHISTLE: the dog will see it off."); }
 	for (const FChaser& C : Sim.Chasers) { if (C.State == 1) { return TEXT("RUN."); } }
+	// The first five levels explain themselves at once. After that the player gets to work it out, and the
+	// script only speaks when they have fallen here or have been standing about for a while.
+	if (!Save->bHintsAlways && LevelIndex >= 5 && Sim.FallsHere < 2 && NoteWait < 10.0) { return FString(); }
 	for (const FNoteDef& N : Sim.Level->Notes)
 	{
 		if (Sim.P.X >= N.X0 && Sim.P.X <= N.X1 && (N.UntilGate < 0 || !Sim.Gates[N.UntilGate].Open)) { return FString(UTF8_TO_TCHAR(N.Text.c_str())); }
@@ -352,15 +376,19 @@ void FHLGame::StartLevel(int32 Index, int32 Checkpoint)
 	Save->LastDeaths = Sim.Deaths;
 	NoteText.Reset();
 	NoteAlpha = 0;
+	NoteIndex = -1;
+	NoteWait = 0;
+	PointsAtStart = LightPoints();
 	bWelcome = false;
 	SaveProgress();
 	GoTo(EHLScreen::Playing);
 }
 
-void FHLGame::StartAttract(int32 Index)
+void FHLGame::StartAttract(int32 Index, int32 Checkpoint)
 {
 	LevelIndex = FMath::Clamp(Index, 0, NumLevels() - 1);
-	Sim.Load(GetLevels()[LevelIndex]);
+	Sim.Load(GetLevels()[LevelIndex], Checkpoint);
+	Particles.Reset();
 	Pilot.Reset();
 	bAttract = true;
 	Accumulator = 0;
@@ -378,19 +406,59 @@ void FHLGame::GoTo(EHLScreen NewScreen)
 	Buttons.Reset();
 }
 
+void FHLGame::StoreRun()
+{
+	// Leaving a run part-way: keep the clock as it stands, so coming back does not lose time played since the
+	// last cairn (the place itself is always the last cairn).
+	if (bAttract || bAutopilotInPlay || (Screen != EHLScreen::Playing && Screen != EHLScreen::Paused) || Sim.Phase == EPhase::Won) { return; }
+	Save->LastLevel = LevelIndex;
+	Save->LastCheckpoint = Sim.CheckpointIndex;
+	Save->LastTime = (float)Sim.PlayTime;
+	Save->LastDeaths = Sim.Deaths;
+}
+
 void FHLGame::OnAppBackground()
 {
-	// Leaving the app mid-level: keep the clock as it stands, so coming back does not lose time played
-	// since the last cairn (the place itself is always the last cairn).
-	if (!bAttract && !bAutopilotInPlay && (Screen == EHLScreen::Playing || Screen == EHLScreen::Paused) && Sim.Phase != EPhase::Won)
-	{
-		Save->LastLevel = LevelIndex;
-		Save->LastCheckpoint = Sim.CheckpointIndex;
-		Save->LastTime = (float)Sim.PlayTime;
-		Save->LastDeaths = Sim.Deaths;
-	}
+	StoreRun();
 	if (Screen == EHLScreen::Playing) { GoTo(EHLScreen::Paused); }
 	SaveProgress();
+}
+
+void FHLGame::OpenLevels(int32 Target)
+{
+	StripTarget = FMath::Clamp(Target, 0, NumLevels() - 1);
+	StripPos = StripTarget;
+	StripShown = -1;
+	StripFade = 1;
+	GoTo(EHLScreen::LevelSelect);
+	Focus = 3;   // the picture (after BACK and the two arrows)
+}
+
+void FHLGame::TickStrip(double Dt, const FHLMenuInput& Menu)
+{
+	// A drag carries the strip along; letting go settles on the nearest level.
+	if (Menu.bDragging)
+	{
+		StripPos = FMath::Clamp(StripPos - Menu.DragX / (PixelH * 0.16), -0.4, NumLevels() - 0.6);
+		StripDrag += FMath::Abs(Menu.DragX);
+		if (StripDrag > PixelH * 0.05) { StripTarget = FMath::Clamp(FMath::RoundToInt(StripPos), 0, NumLevels() - 1); }
+	}
+	else
+	{
+		StripDrag = 0;
+		StripPos += (StripTarget - StripPos) * (1.0 - FMath::Exp(-Dt * 10.0));
+	}
+	// The world behind goes dark, changes, and comes back.
+	if (StripShown != StripTarget)
+	{
+		StripFade = FMath::Min(1.0, StripFade + Dt * 5.0);
+		if (StripFade >= 1.0 && !Menu.bDragging)
+		{
+			StripShown = StripTarget;
+			if (StripTarget < Save->UnlockedLevels) { StartAttract(StripTarget, 1); }
+		}
+	}
+	else if (StripShown < Save->UnlockedLevels) { StripFade = FMath::Max(0.0, StripFade - Dt * 2.0); }
 }
 
 void FHLGame::Tick(float DeltaSeconds, const FHLControls& Controls, const FHLMenuInput& Menu, double ScreenW, double ScreenH)
@@ -404,6 +472,21 @@ void FHLGame::Tick(float DeltaSeconds, const FHLControls& Controls, const FHLMen
 	PixelH = FMath::Max(1.0, ScreenH);
 
 	HandleMenu(Menu);
+	if (Screen == EHLScreen::LevelSelect) { TickStrip(Dt, Menu); }
+
+	// The lantern grows the moment enough light has been gathered.
+	{
+		const int32 Rank = DebugRank >= 0 ? DebugRank : RankFor(LightPoints());
+		if (Rank > LanternRank && !bAttract)
+		{
+			RankStamp = RealTime;
+			Burst(Sim.P.X, Sim.P.Y - 14.0, 26, 130, 40, 1.9, 1.3, 1.0f, 1.0f, -30, false, true);
+			if (Audio) { Audio->OnUiSound(EHLUiSound::Grow); }
+		}
+		LanternRank = Rank;
+		MenuLift += ((Screen == EHLScreen::LevelSelect ? 78.0 : Screen == EHLScreen::Title ? 30.0 : 0.0) - MenuLift) * (1.0 - FMath::Exp(-Dt * 5.0));
+		RankShown += (LanternRank - RankShown) * (1.0 - FMath::Exp(-Dt * 2.0));
+	}
 
 	if (Screen != EHLScreen::Paused)
 	{
@@ -413,6 +496,14 @@ void FHLGame::Tick(float DeltaSeconds, const FHLControls& Controls, const FHLMen
 
 	// The script line at the top right: fade the old one out before the new one comes in.
 	{
+		int32 Here = -1;
+		for (int32 I = 0; I < (int32)Sim.Level->Notes.size() && Here < 0; ++I)
+		{
+			const FNoteDef& N = Sim.Level->Notes[I];
+			if (Sim.P.X >= N.X0 && Sim.P.X <= N.X1 && (N.UntilGate < 0 || !Sim.Gates[N.UntilGate].Open)) { Here = I; }
+		}
+		if (Here != NoteIndex) { NoteIndex = Here; NoteWait = 0; }
+		else if (Screen == EHLScreen::Playing) { NoteWait += Dt; }
 		const FString Want = WantedNote();
 		if (Want == NoteText && !Want.IsEmpty()) { NoteAlpha = FMath::Min(1.0, NoteAlpha + Dt * 2.5); }
 		else
@@ -502,6 +593,7 @@ void FHLGame::StepWorld(double Dt, const FHLControls& Controls)
 			if (E.Type == EEvent::Land && E.Strength > 0.75) { Shake = FMath::Max(Shake, 1.2); }
 			if (E.Type == EEvent::EmberCollect && !bAttract && !bAutopilotInPlay && Save->EmberMask.IsValidIndex(LevelIndex))
 			{
+				EmberStamp = RealTime;
 				for (int32 K = 0; K < (int32)Sim.EmberTaken.size(); ++K) { if (Sim.EmberTaken[K]) { Save->EmberMask[LevelIndex] |= (1 << K); } }
 				SaveProgress();
 			}
@@ -555,7 +647,8 @@ void FHLGame::StepWorld(double Dt, const FHLControls& Controls)
 	if (bAttract && Sim.Phase == EPhase::Won && Sim.PhaseTime > kAttractNextDelay)
 	{
 		// Cycle the attract mode through the levels the player has reached.
-		StartAttract((LevelIndex + 1) % FMath::Max(1, Save->UnlockedLevels));
+		if (Screen == EHLScreen::LevelSelect) { StartAttract(LevelIndex, 1); }
+		else { StartAttract((LevelIndex + 1) % FMath::Max(1, Save->UnlockedLevels)); }
 	}
 	else if (!bAttract && Screen == EHLScreen::Playing && Sim.Phase == EPhase::Won && Sim.PhaseTime > kCompleteDelay)
 	{
@@ -626,6 +719,18 @@ void FHLGame::Back()
 	switch (Screen)
 	{
 	case EHLScreen::LevelSelect:
+		if (ReturnScreen == EHLScreen::Paused)
+		{
+			// The run was put away while other levels played behind the strip: take it out again.
+			StartLevel(Save->LastLevel, Save->LastCheckpoint);
+			GoTo(EHLScreen::Paused);
+		}
+		else
+		{
+			if (!bAttract) { StartAttract(Save->LastLevel); }
+			GoTo(EHLScreen::Title);
+		}
+		break;
 	case EHLScreen::Settings:
 		GoTo(ReturnScreen);
 		break;
@@ -640,7 +745,7 @@ void FHLGame::Back()
 		break;
 	case EHLScreen::LevelComplete:
 		ReturnScreen = EHLScreen::Title;
-		GoTo(EHLScreen::LevelSelect);
+		OpenLevels(Save->LastLevel);
 		break;
 	case EHLScreen::Title:
 		// Android convention: Back on the first screen leaves the app. (Esc on desktop does nothing
@@ -666,14 +771,16 @@ void FHLGame::Activate(const FHLButton& B)
 		StartLevel(FMath::Clamp(Save->LastLevel, 0, Save->UnlockedLevels - 1), Save->LastCheckpoint);
 		break;
 	case EHLAction::Levels:
-		ReturnScreen = Screen;
-		LevelPage = FMath::Clamp((Screen == EHLScreen::Title ? Save->LastLevel : LevelIndex) / kChapterSize, 0, NumChapters() - 1);
-		GoTo(EHLScreen::LevelSelect);
+		StoreRun();
+		ReturnScreen = Screen == EHLScreen::Paused ? EHLScreen::Paused : EHLScreen::Title;
+		OpenLevels(Screen == EHLScreen::Paused ? LevelIndex : Save->LastLevel);
 		break;
-	case EHLAction::PageLevels:
-		LevelPage = FMath::Clamp(LevelPage + B.Param, 0, NumChapters() - 1);
-		ScreenTime = 1.0;
-		Focus = 0;
+	case EHLAction::StripTo:
+		StripTarget = FMath::Clamp(B.Param, 0, NumLevels() - 1);
+		break;
+	case EHLAction::ToggleHints:
+		Save->bHintsAlways = !Save->bHintsAlways;
+		SaveProgress();
 		break;
 	case EHLAction::Settings:
 		ReturnScreen = Screen;
@@ -708,7 +815,9 @@ void FHLGame::Activate(const FHLButton& B)
 		StartLevel(LevelIndex);
 		break;
 	case EHLAction::QuitToTitle:
-		StartAttract(0);
+		StoreRun();
+		SaveProgress();
+		StartAttract(Save->LastLevel);
 		GoTo(EHLScreen::Title);
 		break;
 	case EHLAction::NextLevel:
@@ -746,14 +855,14 @@ void FHLGame::Activate(const FHLButton& B)
 		SaveProgress();
 		break;
 	case EHLAction::Calibrate:
-		ReturnScreen = Screen;
+		CalibrateReturn = Screen;
 		CalibrateStep = 0;
 		GoTo(EHLScreen::Calibrate);
 		break;
 	case EHLAction::SkipCalibrate:
 		Save->bTouchCalibrated = true;
 		SaveProgress();
-		GoTo(ReturnScreen);
+		GoTo(CalibrateReturn);
 		break;
 	case EHLAction::PrivacyPolicy:
 		// Store policy: the privacy policy must be reachable from inside the app.
@@ -828,7 +937,7 @@ void FHLGame::HandleCalibration(const FHLMenuInput& Menu)
 	Save->TouchOffsetY = (float)OY;
 	Save->bTouchCalibrated = true;
 	SaveProgress();
-	GoTo(ReturnScreen);
+	GoTo(CalibrateReturn);
 }
 
 void FHLGame::HandleMenu(const FHLMenuInput& Menu)
@@ -857,7 +966,7 @@ void FHLGame::HandleMenu(const FHLMenuInput& Menu)
 		Focus = Hover;
 		if (Audio) { Audio->OnUiSound(EHLUiSound::Move); }
 	}
-	if (Menu.bClick && Hover >= 0)
+	if (Menu.bClick && Hover >= 0 && !(Screen == EHLScreen::LevelSelect && StripDrag > PixelH * 0.05))
 	{
 		const FHLButton B = Buttons[Hover];
 		Activate(B);
@@ -866,6 +975,26 @@ void FHLGame::HandleMenu(const FHLMenuInput& Menu)
 
 	// Keyboard / gamepad navigation (not during play: there the only button is pause).
 	if (N == 0 || Screen == EHLScreen::Playing) { return; }
+	if (Screen == EHLScreen::LevelSelect)
+	{
+		const int32 Step = (Menu.Right || Menu.Down ? 1 : 0) - (Menu.Left || Menu.Up ? 1 : 0);
+		if (Step != 0)
+		{
+			StripTarget = FMath::Clamp(StripTarget + Step, 0, NumLevels() - 1);
+			if (Audio) { Audio->OnUiSound(EHLUiSound::Move); }
+		}
+		if (Menu.Confirm)
+		{
+			FHLButton Play;
+			Play.Action = EHLAction::SelectLevel;
+			Play.Param = StripTarget;
+			Play.bEnabled = StripTarget < Save->UnlockedLevels;
+			Activate(Play);
+			return;
+		}
+		if (Menu.Back) { Back(); }
+		return;
+	}
 	if (Menu.Up || Menu.Down || Menu.Left || Menu.Right || Menu.Confirm) { bPointerActive = false; }
 	auto Move = [&](int32 Delta)
 	{
@@ -876,7 +1005,7 @@ void FHLGame::HandleMenu(const FHLMenuInput& Menu)
 		}
 		if (Audio) { Audio->OnUiSound(EHLUiSound::Move); }
 	};
-	const int32 Row = Screen == EHLScreen::LevelSelect ? (NumLevels() > 10 ? 6 : 5) : 1;
+	const int32 Row = 1;
 	if (Menu.Up) { Move(-Row); }
 	if (Menu.Down) { Move(Row); }
 	if (Menu.Left) { Move(-1); }

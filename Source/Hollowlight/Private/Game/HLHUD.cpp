@@ -36,7 +36,7 @@ void AHLHUD::DrawHUD()
 	const double ShakeX = FMath::Sin(Game.RealTime * 61.0) * Game.Shake * 0.6;
 	const double ShakeY = FMath::Cos(Game.RealTime * 47.0) * Game.Shake * 0.4;
 	V.CamX = Game.CamX + ShakeX;
-	V.CamY = Game.CamY + ShakeY;
+	V.CamY = Game.CamY + ShakeY + Game.MenuLift;
 	V.Scale = D.ScreenH / HL::kViewHeight;
 	V.ViewW = D.ScreenW / V.Scale;
 	V.Time = Game.RealTime;
@@ -48,6 +48,7 @@ void AHLHUD::DrawHUD()
 	V.GrainTexture = Grain;
 	V.Particles = &Game.Particles;
 	V.Stretch = Game.BodyStretch();
+	V.Rank = Game.RankShown + 0.8 * FMath::Exp(-FMath::Max(0.0, Game.RealTime - Game.RankStamp) * 1.2);   // it flares as it grows
 	Renderer.Draw(D, V);
 
 	if (!Game.bHideUI)

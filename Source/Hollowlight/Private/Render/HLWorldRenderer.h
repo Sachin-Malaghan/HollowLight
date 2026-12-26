@@ -23,6 +23,7 @@ struct FHLRenderView
 	bool bAttract = false;
 	UTexture2D* GrainTexture = nullptr;
 	const TArray<FHLParticle>* Particles = nullptr;   // dust, grit, ash (FHLGame)
+	double Rank = 0;                  // how far the lantern has grown, 0..6 (FHLGame::LanternRank)
 	double Stretch = 0;               // squash (< 0) / stretch (> 0) of the child
 };
 

@@ -118,6 +118,9 @@ namespace HL
 		std::vector<FHintDef> Hints;
 		std::vector<FSolveStep> Solution;
 		bool bDog = false;           // the dog comes along on this level
+		int Danger = 1;              // 1..5, how hard the level is: shown to the player as flames
+		double CrumbleTime = 0.55;   // seconds a rotten branch or plank holds
+		double GhostWait = kGhostWait;   // seconds of lingering before the ghost comes
 		double Par = 0;              // seconds: finish under this for the PAR medal
 		bool bGhost = false;         // linger here and something comes for the light; the dog can see it off
 		std::vector<FNoteDef> Notes;

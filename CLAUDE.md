@@ -286,6 +286,26 @@ events (`OnSimEvent`): hammer slam, vent lighting, flood starting, howl, whistle
 `/sdcard/UnrealGame`, which Android 11+ blocks: versions up to 3.1.0 never saved anything on a phone (progress,
 settings, touch calibration), and it failed silently. In Shipping the flag means the app's private internal folder.
 
+## Round 6 (2026-12-26, version 3.2.0): difficulty, the growing lantern, a quieter screen
+
+Asked for: a UI with LIMBO as reference, difficulty that rises after the first levels, progress the player can see.
+Research and reasons: `DESIGN_NOTES.md`. Nothing is copied from LIMBO; it is a reference for restraint only.
+
+- **Difficulty waves** (`Escalate()` in `HLLevels.cpp`): `FLevelDef::Danger` 1..5 per level. Above 2 it shortens hazard
+  periods, crumble time and the ghost's patience, darkens the level, and adds traps, logs and harder bridges.
+  Levels 1-3 are untouched. A level after a peak is easier. After any change, run the harness and refresh `Auto[]`.
+- **Quiet help** (`FSim::Mercy` 0..3 at 4 / 6 / 8 falls at the same cairn): slower hazards, flood and wolf, longer
+  crumble. Never announced; resets at the next cairn. `Hollowlight.Difficulty.*` plays every cairn from level 6 at Mercy 3.
+- **Lantern ranks** (`FHLGame::RankFor`, 7 ranks): points = cleared x2 + embers + medals. A rank widens the pool of
+  light, grows the flame, lengthens the scarf, adds sparks and orbiting motes and lights the dog's collar. Only looks:
+  it changes no rule. Shown on the results and pause screens. `-HLRank=N` previews one.
+- **Level select** (`OpenLevels`, `TickStrip`): the chosen level plays itself full-screen above a strip of lamps; swipe, tap
+  or arrow keys. Opened from Pause, the run is stored first and taken out again on Back.
+- **Quiet screen**: timer off by default, embers fade out, touch pads are marks after level 2, script lines from level 6
+  only after 10 s in one place or 2 falls there (Settings > HINTS: WHEN STUCK / ALWAYS).
+- Capture a few shots only: `-HLCaptureOnly=02_+22_`. `run_tests.ps1` runs the suite in parallel groups and fails if
+  any test in the sources did not report.
+
 ## Checklist
 
 - [x] Core sim, twenty-one levels, autopilot; harness + automation tests green

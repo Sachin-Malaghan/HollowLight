@@ -107,6 +107,15 @@ void UHLAudioSynth::OnUiSound(EHLUiSound Sound)
 	{
 	case EHLUiSound::Move: V.F0 = V.F1 = 1480; V.Dur = 0.05f; V.Amp = 0.018f; break;
 	case EHLUiSound::Select: V.F0 = 880; V.F1 = 1320; V.Dur = 0.22f; V.Amp = 0.04f; V.Harm = 0.3f; break;
+	case EHLUiSound::Grow:
+		// the lantern takes: four notes climbing, and a breath of flame
+		for (int32 I = 0; I < 4; ++I)
+		{
+			static const float Up[4] = { 392.f, 523.25f, 659.25f, 1046.5f };
+			FVoiceSpec N; N.Delay = 0.13f * I; N.Tone = 1; N.F0 = N.F1 = Up[I]; N.Harm = 0.35f; N.Dur = 2.4f; N.Amp = 0.05f; N.Wet = 0.7f; Queue(N);
+		}
+		V.Tone = 0; V.Noise = 1; V.Cut1 = 0.2f; V.Cut2 = 0.02f; V.Attack = 0.25f; V.Dur = 1.1f; V.Amp = 0.09f; V.Wet = 0.4f;
+		break;
 	case EHLUiSound::Back: V.F0 = 740; V.F1 = 520; V.Dur = 0.16f; V.Amp = 0.03f; break;
 	}
 	Queue(V);

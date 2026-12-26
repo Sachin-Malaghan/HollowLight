@@ -9,6 +9,7 @@
 #include "HLLevel.h"
 
 #include <cmath>
+#include <initializer_list>
 
 namespace HL
 {
@@ -61,6 +62,54 @@ namespace HL
 		FSolveStep WaitDogStay() { return { EStepKind::WaitDogStay }; }
 		FSolveStep Climb() { return { EStepKind::Climb }; }
 		FSolveStep CallDog() { return { EStepKind::CallDog }; }
+
+		// How hard each level is, in waves: three gentle levels, a climb to The Storm, a rest at Homecoming, then
+		// a second and steeper climb to The Pack, and a rest to finish. (LIMBO's rhythm; and see DESIGN_NOTES.md.)
+		// The rises are made here, on top of the levels as designed: more jaws and logs, faster machines, water
+		// and wolves, quicker rot, a less patient ghost. Levels 1-3 are never touched.
+		// The autopilot must still finish every level, from every cairn, without falling.
+		void Escalate(std::vector<FLevelDef>& Ls)
+		{
+			static const int Danger[] = { 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 2 };
+			for (size_t I = 0; I < Ls.size() && I < sizeof(Danger) / sizeof(Danger[0]); ++I)
+			{
+				FLevelDef& L = Ls[I];
+				L.Danger = Danger[I];
+				const double D = L.Danger - 2;
+				if (D <= 0) { continue; }
+				for (FHazardDef& H : L.Hazards) { H.Period *= 1.0 - 0.06 * D; }   // the machines run faster
+				L.CrumbleTime = 0.55 - 0.05 * D;
+				L.GhostWait = kGhostWait - 2.0 * D;
+				L.Theme.Darkness = std::fmin(0.82, L.Theme.Darkness + 0.02 * D);
+			}
+			auto Traps = [&](int Level, std::initializer_list<double> Xs) { for (double X : Xs) { Ls[Level - 1].Traps.push_back({ X }); } };
+			auto Log = [&](int Level, double X, double Ground, double Phase) { Ls[Level - 1].Logs.push_back({ X, Ground - 250.0, 212, 0.95, 2.5, Phase }); };
+
+			Traps(4, { 1200, 3000 });
+			Traps(5, { 2300 });
+			Log(5, 3250, 190, 0.4);
+			Traps(6, { 1150, 2150, 2350, 3620 });
+			Traps(7, { 1300, 3850, 4000 });
+			Traps(8, { 2200, 3300, 3450 });
+			Traps(9, { 900, 2330, 3600, 4720 });
+			Log(9, 5000, 300, 0.8);
+			Traps(10, { 1250, 2800 });
+			Log(10, 3650, 300, 0.7);
+			Traps(12, { 2100, 3050, 3850 });
+			Log(12, 1300, 100, 0.3);
+			Traps(13, { 1900, 3900 });
+			Traps(14, { 2650, 3850 });
+			Traps(15, { 1550, 1900, 3000, 3150 });
+			Traps(16, { 2300, 3700 });
+			Traps(17, { 2550 });
+			Traps(18, { 2700, 3050 });
+			Traps(19, { 3900, 4120 });
+			Traps(20, { 2350 });
+			for (FFloodDef& F : Ls[14].Floods) { F.Speed = 12.0; }
+			for (FFloodDef& F : Ls[17].Floods) { F.Speed = 14.0; }
+			for (FChaserDef& C : Ls[16].Chasers) { C.Speed = 243.0; }
+			for (FChaserDef& C : Ls[19].Chasers) { C.Speed = 247.0; }
+		}
 
 		std::vector<FLevelDef> BuildLevels()
 		{
@@ -480,8 +529,8 @@ namespace HL
 				L.bDog = true;
 				L.Ground = { { -600, 600, 300 }, { 1200, 1700, 300 }, { 1700, 2100, 190 }, { 2740, 3200, 190 }, { 3500, 4300, 300 } };
 				AddSlope(L, 3200, 190, 3500, 300);
-				AddBridge(L, 600, 300, "SSSRS__SSRSS_SS");
-				AddBridge(L, 2100, 190, "SSR__SSR__SSRSSS");
+				AddBridge(L, 600, 300, "SSRRS__SRRSR_SS");
+				AddBridge(L, 2100, 190, "SRR__SSR__SRRSRS");
 				L.Blocks = { { 4240, -400, 4300, 300 } };
 				L.Logs = { { 1450, 50, 212, 0.95, 2.6, 0.0 } };
 				L.Notes = { { 300, 1200, "A hanging bridge. Some planks are gone,\nand the pale ones will not hold for long." },
@@ -682,8 +731,8 @@ namespace HL
 				L.MaxX = 4600;
 				L.bDog = true;
 				L.Ground = { { -400, 800, 300 }, { 1400, 2600, 300 }, { 2600, 3200, 150 }, { 3680, 4600, 150 } };
-				AddBridge(L, 800, 300, "SSR_SSRR_SS_RSS");
-				AddBridge(L, 3200, 150, "SS_SRS__SSRS");
+				AddBridge(L, 800, 300, "SRR_SRR__SRR_RS");
+				AddBridge(L, 3200, 150, "SR_SRR__SRRS");
 				L.Blocks = { { 4540, -400, 4600, 150 } };
 				L.Ladders = { { 2588, 150, 300, true } };
 				L.Hazards = { { EHazard::Fire, 800, 350, 1400, 440 },                       // the pit under the first bridge
@@ -724,7 +773,7 @@ namespace HL
 				L.Ground = { { -600, 800, 0 }, { 900, 1700, 0 }, { 2000, 2450, 240 }, { 2550, 2800, 240 }, { 3280, 3600, 240 },
 				             { 3600, 4500, 60 } };
 				AddScree(L, 1700, 0, 2000, 240);
-				AddBridge(L, 2800, 240, "SS_SSR_SS_SS");
+				AddBridge(L, 2800, 240, "SR_SRR_SR_SS");
 				L.Blocks = { { 1200, -32, 1240, 0 },       // a boulder: vault it
 				             { 1450, -86, 1560, -26 },     // a fallen trunk: slide under
 				             { 2030, 178, 2200, 214 },     // another, at the foot of the scree: the slide carries you under
@@ -772,10 +821,12 @@ namespace HL
 				Levels.push_back(L);
 			}
 
+			Escalate(Levels);
+
 			// Par time: twice what the autopilot needs (it plays cleanly but not quickly), so a good
 			// first clear of a level usually earns it and a sloppy one does not.
 			{
-				static const double Auto[] = { 18.9, 18.5, 25.1, 18.7, 35.6, 21.3, 26.0, 19.6, 26.3, 34.2, 31.8, 19.6, 16.5, 17.7, 17.3, 20.8, 18.3, 21.9, 19.2, 18.3, 20.9 };
+				static const double Auto[] = { 18.9, 18.5, 25.1, 18.7, 35.5, 21.6, 26.8, 19.9, 26.2, 34.2, 31.8, 19.9, 16.8, 17.9, 18.0, 21.0, 18.4, 21.4, 19.9, 18.6, 20.9 };
 				for (size_t I = 0; I < Levels.size() && I < sizeof(Auto) / sizeof(Auto[0]); ++I) { Levels[I].Par = std::ceil(Auto[I] * 2.0); }
 			}
 

@@ -985,7 +985,7 @@ void FHLWorldRenderer::DrawPlayer(FHLDraw& D, const FHLRenderView& V)
 		const double Amp = 0.6 + 1.8 * Speed + (bFast ? 1.6 : 0.0) + Wind * 1.2;
 		const double Stretch = 3.0 + 1.2 * Speed + (bFast ? 0.8 : 0.0) + Wind * 0.8;
 		FVector2D Prev = Neck + FVector2D(-F * 2.0, 0.5);
-		const int N = 8;
+		const int N = 7 + (int)(V.Rank * 0.9 + 0.5);   // the scarf lengthens as the lantern grows
 		for (int I = 1; I <= N; ++I)
 		{
 			const double T = double(I) / N;
@@ -2078,7 +2078,7 @@ void FHLWorldRenderer::DrawBackLight(FHLDraw& D, const FHLRenderView& V)
 		const FVector2D LW = LanternPos(S, V.PlayerX, V.PlayerY, V.Time);
 		const FVector2D L((LW.X - V.CamX) * V.Scale, (LW.Y - V.CamY) * V.Scale);
 		const float I = (float)(S.Lantern * Flicker(V.Time));
-		const double R = 175.0 * S.Level->Theme.LightRadius * V.Scale;
+		const double R = 175.0 * S.Level->Theme.LightRadius * (1.0 + 0.06 * V.Rank) * V.Scale;
 		D.Glow(L.X, L.Y, R * 1.25, Amber(0.34f * I), FLinearColor(0, 0, 0, 1), 40);
 		D.Glow(L.X, L.Y, R * 0.45, Amber(0.22f * I), FLinearColor(0, 0, 0, 1), 28);
 	}
@@ -2104,7 +2104,7 @@ void FHLWorldRenderer::DrawLight(FHLDraw& D, const FHLRenderView& V)
 	const FVector2D L = FVector2D((LW.X - V.CamX) * V.Scale, (LW.Y - V.CamY) * V.Scale);
 	const double Fl = Flicker(V.Time);
 	const double Lantern = S.Lantern;
-	const double R = 175.0 * T.LightRadius * V.Scale * (0.55 + 0.45 * Lantern) * (0.97 + 0.03 * Fl);
+	const double R = 175.0 * T.LightRadius * (1.0 + 0.06 * V.Rank) * V.Scale * (0.55 + 0.45 * Lantern) * (0.97 + 0.03 * Fl);
 	const double Diag = FMath::Sqrt(D.ScreenW * D.ScreenW + D.ScreenH * D.ScreenH) * 1.5;
 
 	// Darkness everywhere except a soft hole around the lantern; it lifts as the lamp post lights.
@@ -2121,12 +2121,27 @@ void FHLWorldRenderer::DrawLight(FHLDraw& D, const FHLRenderView& V)
 	const float I = (float)(Lantern * Fl);
 	if (I > 0.01f)
 	{
-		D.Glow(L.X, L.Y, 20 * V.Scale, Amber(0.42f * I), FLinearColor(0, 0, 0, 1), 24);
-		D.Glow(L.X, L.Y, 7 * V.Scale, Amber(1.2f * I), Amber(0.3f * I), 16);
-		D.Ellipse(L.X, L.Y + 0.4 * V.Scale, 1.8 * V.Scale, 2.6 * V.Scale, Amber(1.6f * I), 12);
+		const double Grow = 1.0 + 0.09 * V.Rank;   // a fed flame is a bigger flame
+		D.Glow(L.X, L.Y, 20 * Grow * V.Scale, Amber(0.42f * I), FLinearColor(0, 0, 0, 1), 24);
+		D.Glow(L.X, L.Y, 7 * Grow * V.Scale, Amber(1.2f * I), Amber(0.3f * I), 16);
+		D.Ellipse(L.X, L.Y + 0.4 * V.Scale, 1.8 * V.Scale, 2.6 * Grow * V.Scale, Amber(1.6f * I), 12);
+		// From the fourth rank, motes of light circle the lantern, one more with each rank.
+		const int32 Motes = FMath::Clamp((int32)(V.Rank + 0.2) - 2, 0, 4);
+		for (int32 M = 0; M < Motes; ++M)
+		{
+			const double A = V.Time * (1.1 + 0.13 * M) + M * 2.0 * PI / FMath::Max(1, Motes);
+			D.Glow(L.X + FMath::Cos(A) * 17.0 * V.Scale, L.Y + FMath::Sin(A) * 9.0 * V.Scale, 4.0 * V.Scale, Amber(0.9f * I), FLinearColor(0, 0, 0, 1), 10);
+		}
+		// and the dog wears a little of it on its collar
+		if (V.Rank > 1.8 && S.Dog.Active && S.Phase != EPhase::Dying)
+		{
+			const FVector2D C((S.Dog.X + S.Dog.Facing * 10.0 - V.CamX) * V.Scale, (S.Dog.Y - 17.0 - V.CamY) * V.Scale);
+			D.Glow(C.X, C.Y, 13.0 * V.Scale, Amber(0.3f * I), FLinearColor(0, 0, 0, 1), 14);
+			D.Glow(C.X, C.Y, 2.6 * V.Scale, Amber(1.1f * I), FLinearColor(0, 0, 0, 1), 8);
+		}
 
 		// Embers drifting up from the lantern.
-		for (int32 E = 0; E < 7; ++E)
+		for (int32 E = 0; E < 7 + (int32)(V.Rank * 2.0); ++E)
 		{
 			const double Life = 1.6 + E * 0.17;
 			const double Age = FMath::Fmod(V.Time + E * 0.61, Life);

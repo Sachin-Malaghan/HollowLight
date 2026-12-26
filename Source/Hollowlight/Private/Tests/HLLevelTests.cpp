@@ -382,4 +382,83 @@ bool FHLAndroidSavePath::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHLDifficulty, "Hollowlight.Difficulty.RisesInWavesAndHelpsTheStuck", HLTests::Flags)
+bool FHLDifficulty::RunTest(const FString& Parameters)
+{
+	const std::vector<FLevelDef>& Ls = GetLevels();
+	TestTrue(TEXT("starts gentle"), Ls[0].Danger == 1 && Ls[1].Danger == 1);
+	TestTrue(TEXT("each chapter ends harder than it began, then rests"), Ls[9].Danger > Ls[2].Danger && Ls[10].Danger < Ls[9].Danger && Ls[19].Danger == 5 && Ls[20].Danger < Ls[19].Danger);
+	TestTrue(TEXT("the second wave is higher than the first"), Ls[19].Danger > Ls[9].Danger);
+
+	// Falling over and over at one cairn eases things; every cairn must still be winnable at full mercy.
+	for (int32 L = 5; L < (int32)Ls.size(); ++L)
+	{
+		for (int32 C = 0; C < (int32)Ls[L].Checkpoints.size(); ++C)
+		{
+			FSim Sim;
+			Sim.Load(Ls[L], C);
+			Sim.FallsHere = 8;
+			Sim.Mercy = 3;
+			FAutopilot Pilot;
+			for (int32 I = 0; I < (int32)(120.0 / kStep) && Sim.Phase != EPhase::Won && Sim.Deaths == 0; ++I)
+			{
+				const FInput In = Pilot.Decide(Sim);
+				Sim.Events.clear();
+				Sim.Step(In);
+			}
+			TestTrue(FString::Printf(TEXT("level %d cairn %d winnable with help on"), L + 1, C), Sim.Phase == EPhase::Won && Sim.Deaths == 0);
+		}
+	}
+	// and it is earned by falling: stand in front of the water until it wins, five times
+	FSim Sim;
+	Sim.Load(Ls[14], 1);
+	for (int32 I = 0; I < (int32)(400.0 / kStep) && Sim.FallsHere < 5; ++I)
+	{
+		FInput In;
+		In.Dir = Sim.P.X < 800.0 ? 1 : 0;
+		Sim.Events.clear();
+		Sim.Step(In);
+	}
+	TestTrue(TEXT("five falls at one cairn bring help"), Sim.FallsHere >= 5 && Sim.Mercy >= 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHLLantern, "Hollowlight.Lantern.GrowsWithProgressAndRunsSurviveTheLevelSelect", HLTests::Flags)
+bool FHLLantern::RunTest(const FString& Parameters)
+{
+	UHLSaveGame* Save = NewObject<UHLSaveGame>(GetTransientPackage());
+	Save->bTouchCalibrated = true;
+	FHLGame Game;
+	Game.bNoSave = true;
+	Game.Init(Save, nullptr, false);
+	TestEqual(TEXT("a new player carries a spark"), Game.LanternRank, 0);
+	Save->BestTimes[0] = 20.f;
+	Save->EmberMask[0] = 7;
+	Game.StartLevel(1);
+	Game.Tick(0.05f, FHLControls(), FHLMenuInput(), 1560, 720);
+	TestTrue(TEXT("a cleared level and its embers feed the lantern"), Game.LanternRank >= 1);
+	for (int32 R = 1; R < FHLGame::kRanks; ++R) { TestTrue(TEXT("ranks need more and more light"), FHLGame::RankAt(R) > FHLGame::RankAt(R - 1)); }
+	TestTrue(TEXT("the last rank can be reached"), FHLGame::RankAt(FHLGame::kRanks - 1) < Game.NumLevels() * 2 + Game.EmbersTotal() + Game.MedalsTotal());
+
+	// Look at other levels from the pause menu, come back: same run.
+	Save->UnlockedLevels = 6;
+	Game.StartLevel(4, 2);
+	Game.GoTo(EHLScreen::Paused);
+	FHLButton Levels;
+	Levels.Action = EHLAction::Levels;
+	Game.Activate(Levels);
+	FHLMenuInput Right;
+	Right.Right = true;
+	Game.Buttons.Add(FHLButton());
+	Game.Tick(0.05f, FHLControls(), Right, 1560, 720);
+	for (int32 I = 0; I < 30; ++I) { Game.Tick(0.05f, FHLControls(), FHLMenuInput(), 1560, 720); }
+	TestTrue(TEXT("another level is playing behind the strip"), Game.LevelIndex == 5 && Game.bAttract);
+	FHLMenuInput Esc;
+	Esc.Back = true;
+	Game.Buttons.Add(FHLButton());
+	Game.Tick(0.05f, FHLControls(), Esc, 1560, 720);
+	TestTrue(TEXT("back in the paused run, at its cairn"), Game.Screen == EHLScreen::Paused && Game.LevelIndex == 4 && Game.Sim.CheckpointIndex == 2 && !Game.bAttract);
+	return true;
+}
+
 #endif

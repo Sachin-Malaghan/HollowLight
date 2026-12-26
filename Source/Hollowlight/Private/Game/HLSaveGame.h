@@ -42,7 +42,8 @@ public:
 	UPROPERTY() EHLTouchMode TouchMode = EHLTouchMode::Auto;
 	UPROPERTY() bool bFilmGrain = true;
 	UPROPERTY() bool bReduceFlashing = false;
-	UPROPERTY() bool bTimer = true;            // the speedrun clock on the play screen
+	UPROPERTY() bool bTimer = false;           // the speedrun clock on the play screen (off: the picture comes first)
+	UPROPERTY() bool bHintsAlways = false;     // off: from level 6 the script only speaks up when the child is stuck
 
 	// Touch calibration ("touch the light"): reported = Scale * true + Offset, in screen fractions.
 	UPROPERTY() bool bTouchCalibrated = false;

@@ -131,6 +131,8 @@ namespace HL
 		MaxX = P.X;
 		Ghost = FGhost();
 		Linger = 0;
+		FallsHere = 0;
+		Mercy = 0;
 		ProgressX = P.X;
 
 		Dog = FDog();
@@ -950,7 +952,7 @@ namespace HL
 			if (C.State == 0)
 			{
 				C.State = 1;
-				C.Timer = 0.55;
+				C.Timer = Level->CrumbleTime + 0.15 * Mercy;
 				Emit(EEvent::CrumbleCreak, P.X, P.Y);
 			}
 		}
@@ -961,6 +963,8 @@ namespace HL
 			if (P.X >= CPs[I] && P.Grounded)
 			{
 				CheckpointIndex = I;
+				FallsHere = 0;
+				Mercy = 0;
 				Emit(EEvent::Checkpoint, CPs[I], SurfaceAt(CPs[I], -kWorldBottom));
 			}
 		}
@@ -1011,6 +1015,8 @@ namespace HL
 
 	void FSim::Respawn()
 	{
+		++FallsHere;
+		Mercy = FallsHere >= 8 ? 3 : FallsHere >= 6 ? 2 : FallsHere >= 4 ? 1 : 0;
 		ResetTransient();
 		const int Carried = P.Carry;
 		P = FPlayer();
@@ -1230,7 +1236,7 @@ namespace HL
 
 		if (G.State == 0)
 		{
-			if (Linger > kGhostWait && P.Grounded)
+			if (Linger > Level->GhostWait && P.Grounded)
 			{
 				G.State = 1;
 				G.Side = -P.Facing;
@@ -1327,7 +1333,7 @@ namespace HL
 	{
 		const FHazardDef& H = Level->Hazards[I];
 		if (H.Period <= 0) { return 0; }
-		const double U = Time / H.Period + H.Phase;
+		const double U = Time / HazardPeriod(I) + H.Phase;
 		return U - std::floor(U);
 	}
 
@@ -1374,7 +1380,7 @@ namespace HL
 			const FHazardDef& H = L.Hazards[I];
 			if (H.Period <= 0) { continue; }
 			const double Now = HazardPhase(I);
-			double Before = (Time - kStep) / H.Period + H.Phase;
+			double Before = (Time - kStep) / HazardPeriod(I) + H.Phase;
 			Before -= std::floor(Before);
 			if (H.Kind == EHazard::Crusher && Before < 0.55 && Now >= 0.55) { Emit(EEvent::Crush, (H.X0 + H.X1) * 0.5, H.Y1 + H.Travel); }
 			if (H.Kind == EHazard::Fire && H.Duty < 1.0 && Now < Before) { Emit(EEvent::FireOn, (H.X0 + H.X1) * 0.5, H.Y1); }
@@ -1389,7 +1395,7 @@ namespace HL
 				FloodOn[I] = true;
 				Emit(EEvent::FloodStart, P.X, F.StartY);
 			}
-			if (FloodOn[I]) { FloodY[I] = std::max(F.EndY, FloodY[I] - F.Speed * kStep); }
+			if (FloodOn[I]) { FloodY[I] = std::max(F.EndY, FloodY[I] - F.Speed * (1.0 - 0.12 * Mercy) * kStep); }
 		}
 
 		for (int I = 0; I < (int)L.Chasers.size(); ++I)
@@ -1408,7 +1414,7 @@ namespace HL
 			}
 			else if (C.State == 1)
 			{
-				C.X += D.Speed * kStep;
+				C.X += D.Speed * (1.0 - 0.03 * Mercy) * kStep;
 				C.RunPhase += D.Speed * kStep / 105.0 * 2.0 * kPi;
 				// It keeps to the ground, and clears a pit in its stride.
 				const double Ground = SurfaceAt(C.X, C.Y - 60.0);

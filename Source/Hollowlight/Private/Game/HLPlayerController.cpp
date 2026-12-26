@@ -121,8 +121,8 @@ namespace
 
 	const FCaptureShot CaptureScript[] = {
 		{ 0, -1, EHLScreen::Title, false, 7.0f, TEXT("01_title") },
-		{ -1, 0, EHLScreen::LevelSelect, false, 1.2f, TEXT("02_levels") },
-		{ -1, 1, EHLScreen::LevelSelect, false, 1.2f, TEXT("03_levels_chapter2") },
+		{ -1, 0, EHLScreen::LevelSelect, false, 3.0f, TEXT("02_levels") },
+		{ -1, 15, EHLScreen::LevelSelect, false, 5.0f, TEXT("03_levels_chapter2") },
 		{ 0, 1, EHLScreen::Playing, true, 4.2f, TEXT("10_level01_traps") },
 		{ 0, 1, EHLScreen::Playing, true, 9.2f, TEXT("10_level01_crate") },
 		{ 0, 4, EHLScreen::Playing, true, 2.4f, TEXT("10_level01_log") },
@@ -233,8 +233,10 @@ void AHLPlayerController::BeginPlay()
 		Save->bMusic = Save->bSound = true;
 		Save->UnlockedLevels = Game.NumLevels();
 	}
+	FParse::Value(Cmd, TEXT("HLRank="), Game.DebugRank);
 	if (FParse::Param(Cmd, TEXT("HLCapture")))
 	{
+		FParse::Value(Cmd, TEXT("HLCaptureOnly="), CaptureOnly);
 		bCapture = true;
 		Game.bNoSave = true;
 		Game.bAutopilotInPlay = true;
@@ -329,6 +331,11 @@ void AHLPlayerController::GatherInput(float DeltaTime, FHLControls& Controls, FH
 			Menu.Pointer = M;
 			Menu.RawPointer = M;
 			Menu.bPointerMoved = LastMouse.X >= 0 && FVector2D::DistSquared(M, LastMouse) > 1.0;
+			if (IsInputKeyDown(EKeys::LeftMouseButton))
+			{
+				Menu.bDragging = true;
+				if (LastMouse.X >= 0) { Menu.DragX += M.X - LastMouse.X; }
+			}
 			LastMouse = M;
 			if (WasInputKeyJustReleased(EKeys::LeftMouseButton)) { Menu.bClick = true; }
 		}
@@ -383,6 +390,7 @@ void AHLPlayerController::GatherInput(float DeltaTime, FHLControls& Controls, FH
 		}
 		if (bPressed)
 		{
+			const double StepX = TouchDown[I] ? P.X - TouchLast[I].X : 0.0;
 			TouchLast[I] = P;
 			TouchLastRaw[I] = Raw;
 			if (TouchRole[I] != ETouchRole::None && bControls)
@@ -405,6 +413,8 @@ void AHLPlayerController::GatherInput(float DeltaTime, FHLControls& Controls, FH
 						if (D.Y < 0) { SwipeJumpTimer = 0.2f; } else { SwipeSlideTimer = 0.55f; }
 					}
 				}
+				Menu.bDragging = true;
+				Menu.DragX += StepX;
 				bMenuTouchDown = true;
 				MenuTouch = P;
 				Menu.bPointerValid = true;
@@ -555,6 +565,14 @@ void AHLPlayerController::TickCapture(float DeltaTime)
 	bCaptureShotTaken = false;
 
 	++CaptureStep;
+	// -HLCaptureOnly=01_+22_ takes just the shots whose names contain one of these.
+	if (!CaptureOnly.IsEmpty())
+	{
+		TArray<FString> Want;
+		CaptureOnly.ParseIntoArray(Want, TEXT("+"));
+		auto Wanted = [&](const FCaptureShot& Shot) { return !Shot.Name || Want.ContainsByPredicate([&](const FString& W) { return FString(Shot.Name).Contains(W); }); };
+		while (CaptureStep < NumSteps && !Wanted(CaptureScript[CaptureStep])) { ++CaptureStep; }
+	}
 	CaptureClock = 0;
 	if (CaptureStep >= NumSteps) { return; }
 
@@ -574,6 +592,6 @@ void AHLPlayerController::TickCapture(float DeltaTime)
 	else
 	{
 		Game.GoTo(S.Screen);
-		if (S.Screen == EHLScreen::LevelSelect) { Game.ReturnScreen = EHLScreen::Title; Game.LevelPage = S.Checkpoint; }
+		if (S.Screen == EHLScreen::LevelSelect) { Game.ReturnScreen = EHLScreen::Title; Game.OpenLevels(S.Checkpoint); }
 	}
 }

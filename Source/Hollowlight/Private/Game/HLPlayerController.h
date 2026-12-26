@@ -65,7 +65,7 @@ private:
 	int32 CaptureStep = -1;
 	bool bCaptureShotTaken = false;
 	double CaptureClock = 0;
-	FString CaptureTag;
+	FString CaptureTag, CaptureOnly;
 
 	// Trailer (-HLTrailer, run with -benchmark -fps=30): thirty seconds of clips, one PNG per frame and the
 	// sound to match in Saved/Trailer/, for Tools/Marketing/make_trailer.py to assemble.

@@ -30,6 +30,12 @@ A child in a scarf carries the only warm thing left — a lantern — through tw
 
 Bring the light home.
 
+## What's new (3.2.0)
+
+Your lantern now grows. Every level, ember and medal feeds it: the light reaches further, the flame burns
+brighter, the scarf gets longer. The road gets harder as you go, with small flames showing how dangerous each
+level is, and help if you are stuck. New full-screen level select and a cleaner screen.
+
 ## What's new (3.1.1)
 
 Fixed: progress was not being saved on phones. The game now remembers your level, checkpoint, embers, medals,

@@ -225,6 +225,12 @@ namespace HL
 		std::vector<double> FloodY;
 		std::vector<bool> FloodOn;
 		std::vector<FChaser> Chasers;
+		// Quiet help: falling again and again at the same cairn slows the machines, the water, the wolf and the
+		// rotting planks a little (0..3). Nobody is told, and lighting the next cairn takes it away.
+		int FallsHere = 0;
+		int Mercy = 0;
+		double HazardPeriod(int I) const { return Level->Hazards[I].Period * (1.0 + 0.12 * Mercy); }
+
 		double Linger = 0;        // seconds since the child last got further (the ghost's cue)
 		double ProgressX = 0;
 		int CheckpointIndex = -1;

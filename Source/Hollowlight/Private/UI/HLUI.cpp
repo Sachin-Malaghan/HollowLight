@@ -320,180 +320,90 @@ namespace
 		return Sim.Dog.Active || Sim.ActKind() != HL::EActKind::Whistle;
 	}
 
+	// How hard a level is: five little flames, lit as far as it goes.
+	void DrawDanger(FScreenCtx& S, double CX, double CY, double H, int32 Danger, double Alpha)
+	{
+		S.D.SetTransform(1, 0, 0);
+		for (int32 K = 0; K < 5; ++K)
+		{
+			const bool bLit = K < Danger;
+			const double X = CX + (K - 2) * H * 1.15, Sway = FMath::Sin(S.Game.RealTime * 5.0 + K * 1.7) * H * 0.05;
+			const FLinearColor C = bLit ? WithAlpha(Ember, Alpha) : WithAlpha(Faint, Alpha * 0.55);
+			S.D.SetBlend(SE_BLEND_Translucent);
+			S.D.Circle(X, CY + H * 0.18, H * 0.27, C, 14);
+			S.D.Tri(X - H * 0.265, CY + H * 0.13, X + H * 0.265, CY + H * 0.13, X + Sway, CY - H * 0.55, C);
+			if (bLit)
+			{
+				S.D.SetBlend(SE_BLEND_Additive);
+				S.D.Glow(X, CY, H * 1.1, FLinearColor(0.22f * (float)Alpha, 0.13f * (float)Alpha, 0.04f * (float)Alpha, 1), FLinearColor(0, 0, 0, 1), 12);
+				S.D.SetBlend(SE_BLEND_Translucent);
+			}
+		}
+	}
+
+	// The lantern's growth: its name, and a line of light filling toward the next.
+	void DrawLantern(FScreenCtx& S, double CY, double Points, double Alpha)
+	{
+		const int32 Rank = FHLGame::RankFor((int32)(Points + 0.001));
+		const bool bTop = Rank == FHLGame::kRanks - 1;
+		const double From = FHLGame::RankAt(Rank), To = FHLGame::RankAt(Rank + 1);
+		const double K = bTop ? 1.0 : FMath::Clamp((Points - From) / FMath::Max(1.0, To - From), 0.0, 1.0);
+		const double HalfW = S.H * 0.2, X0 = S.W * 0.5 - HalfW, X = X0 + HalfW * 2.0 * K, T = FMath::Max(1.5, S.U * 0.7);
+		S.Text.Draw(FString::Printf(TEXT("your lantern   ·   %s"), FHLGame::RankName(Rank)), S.W * 0.5, CY - S.H * 0.03, S.H * 0.024, WithAlpha(Ink, Alpha), 0.5, 140);
+		S.D.SetTransform(1, 0, 0);
+		S.D.SetBlend(SE_BLEND_Translucent);
+		S.D.Rect(X0, CY, X0 + HalfW * 2.0, CY + T, WithAlpha(Faint, Alpha * 0.7));
+		S.D.Rect(X0, CY, X, CY + T, WithAlpha(Ember, Alpha));
+		S.D.SetBlend(SE_BLEND_Additive);
+		const float A = (float)Alpha;
+		S.D.Glow(X, CY + T * 0.5, S.H * (0.018 + 0.004 * Rank), FLinearColor(0.9f * A, 0.55f * A, 0.18f * A, 1), FLinearColor(0, 0, 0, 1), 18);
+		S.D.SetBlend(SE_BLEND_Translucent);
+	}
+
+	// A thin chevron: Dir 0 left, 1 right, 2 up, 3 down.
+	void DrawChevron(FScreenCtx& S, double X, double Y, double R, int32 Dir, const FLinearColor& C)
+	{
+		const FVector2D F = Dir == 0 ? FVector2D(-1, 0) : Dir == 1 ? FVector2D(1, 0) : Dir == 2 ? FVector2D(0, -1) : FVector2D(0, 1);
+		const FVector2D N(-F.Y, F.X), Tip = FVector2D(X, Y) + F * R * 0.5, A = FVector2D(X, Y) - F * R * 0.35 + N * R * 0.8, B = FVector2D(X, Y) - F * R * 0.35 - N * R * 0.8;
+		const double W = FMath::Max(2.0, R * 0.16);
+		S.D.SetTransform(1, 0, 0);
+		S.D.SetBlend(SE_BLEND_Translucent);
+		S.D.Line(A.X, A.Y, Tip.X, Tip.Y, W, C);
+		S.D.Line(B.X, B.Y, Tip.X, Tip.Y, W, C);
+	}
+
 	void DrawTitle(FScreenCtx& S)
 	{
+		// The world is the menu: the level the player has reached, playing itself, and very little else.
 		FHLGame& G = S.Game;
-		const double In = SmoothStep(0.0, 1.4, G.ScreenTime);
-		S.Darken(0.30 * In);
-		// soft darker band behind the title for legibility
+		const double In = SmoothStep(0.2, 1.8, G.ScreenTime);
 		S.D.SetTransform(1, 0, 0);
-		S.D.RectV(0, S.H * 0.16, S.W, S.H * 0.42, FLinearColor(0, 0, 0, 0), FLinearColor(0, 0, 0, (float)(0.22 * In)));
-		S.D.RectV(0, S.H * 0.42, S.W, S.H * 0.62, FLinearColor(0, 0, 0, (float)(0.22 * In)), FLinearColor(0, 0, 0, 0));
+		S.D.SetBlend(SE_BLEND_Translucent);
+		S.D.RectV(0, 0, S.W, S.H * 0.55, FLinearColor(0, 0, 0, (float)(0.5 * In)), FLinearColor(0, 0, 0, (float)(0.12 * In)));
+		S.D.RectV(0, S.H * 0.55, S.W, S.H, FLinearColor(0, 0, 0, (float)(0.12 * In)), FLinearColor(0, 0, 0, (float)(0.78 * In)));
 
-		const double TitleH = S.H * 0.085;
-		FHLUI::DrawSerifWord(S.D, TEXT("EMBERHOME"), S.W * 0.5, S.H * 0.36, TitleH, TitleH * 0.42, WithAlpha(Ink, In));
-		S.Text.Draw(TEXT("bring the light home"), S.W * 0.5, S.H * 0.36 + TitleH * 0.75, S.H * 0.026, WithAlpha(Dim, In), 0.5, 420);
+		const double TitleH = S.H * 0.1;
+		FHLUI::DrawSerifWord(S.D, TEXT("EMBERHOME"), S.W * 0.5, S.H * 0.33, TitleH, TitleH * 0.5, WithAlpha(Ink, In));
 
-		const double Px = S.H * 0.036;
 		const bool bStarted = G.Save->LastLevel > 0 || G.Save->UnlockedLevels > 1 || G.Save->LastCheckpoint >= 0;
-		const double Y0 = S.H * 0.60;
-		S.Button(bStarted ? TEXT("CONTINUE") : TEXT("PLAY"), S.W * 0.5, Y0, Px * 1.15, EHLAction::Play, 0, true, In);
-		S.Button(TEXT("LEVELS"), S.W * 0.5, Y0 + S.H * 0.095, Px, EHLAction::Levels, 0, true, In);
-		S.Button(TEXT("SETTINGS"), S.W * 0.5, Y0 + S.H * 0.18, Px, EHLAction::Settings, 0, true, In);
-		if (FHLGame::PlatformHasQuitButton())
-		{
-			S.Button(TEXT("QUIT"), S.W * 0.5, Y0 + S.H * 0.265, Px, EHLAction::Quit, 0, true, In);
-		}
-
-		S.Text.Draw(ControlsHint(S.Ctx), S.W * 0.5, S.H - S.SafeB() - S.H * 0.05, S.H * 0.022, WithAlpha(Dim, In * 0.9), 0.5, 120);
+		const double BIn = SmoothStep(0.9, 2.2, G.ScreenTime);
+		const double Y0 = S.H * 0.7;
+		S.Button(bStarted ? TEXT("CONTINUE") : TEXT("PLAY"), S.W * 0.5, Y0, S.H * 0.046, EHLAction::Play, 0, true, BIn);
 		if (bStarted)
 		{
-			const int32 Cairns = (int32)GetLevels()[G.Save->LastLevel].Checkpoints.size();
-			const FString At = G.Save->LastCheckpoint >= 0 ? FString::Printf(TEXT("cairn %d of %d"), G.Save->LastCheckpoint + 1, Cairns) : FString(TEXT("from the start"));
-			const FString Where = FString::Printf(TEXT("%s  ·  %s  ·  %s  ·  %d of %d lights home"), *Roman(G.Save->LastLevel + 1),
-				UTF8_TO_TCHAR(GetLevels()[G.Save->LastLevel].Name.c_str()), *At, G.NumCleared(), G.NumLevels());
-			S.Text.Draw(Where, S.W * 0.5, Y0 + S.H * 0.045, S.H * 0.02, WithAlpha(Faint, In), 0.5, 200);
+			S.Text.Draw(FString::Printf(TEXT("%s   %s"), *Roman(G.Save->LastLevel + 1), UTF8_TO_TCHAR(GetLevels()[G.Save->LastLevel].Name.c_str())),
+				S.W * 0.5, Y0 + S.H * 0.065, S.H * 0.023, WithAlpha(Dim, BIn * 0.9), 0.5, 140);
 		}
+		const double Y1 = S.H * 0.89, Px = S.H * 0.027, Sp = S.H * 0.32;
+		const bool bQuit = FHLGame::PlatformHasQuitButton();
+		S.Button(TEXT("LEVELS"), S.W * 0.5 - Sp * (bQuit ? 1.0 : 0.5), Y1, Px, EHLAction::Levels, 0, true, BIn);
+		S.Button(TEXT("SETTINGS"), S.W * 0.5 + Sp * (bQuit ? 0.0 : 0.5), Y1, Px, EHLAction::Settings, 0, true, BIn);
+		if (bQuit) { S.Button(TEXT("QUIT"), S.W * 0.5 + Sp, Y1, Px, EHLAction::Quit, 0, true, BIn); }
 	}
 
 	void DrawBack(FScreenCtx& S, double Alpha)
 	{
 		S.Button(TEXT("‹  BACK"), S.SafeL() + S.H * 0.13, S.SafeT() + S.H * 0.08, S.H * 0.028, EHLAction::Back, 0, true, Alpha);
-	}
-
-	// A small silhouette of the place, behind the numeral of an unlocked chapter.
-	void DrawLevelIcon(FScreenCtx& S, int32 Index, const FBox2D& Bx, double In)
-	{
-		const double X0 = Bx.Min.X + 2, X1 = Bx.Max.X - 2, Y0 = Bx.Min.Y + 2, Y1 = Bx.Min.Y + (Bx.Max.Y - Bx.Min.Y) * 0.60;
-		const double W = X1 - X0, H = Y1 - Y0;
-		S.D.SetTransform(1, 0, 0);
-		S.D.SetBlend(SE_BLEND_Translucent);
-		S.D.RectV(X0, Y0, X1, Y1, FLinearColor(1, 1, 1, (float)(0.13 * In)), FLinearColor(1, 1, 1, (float)(0.04 * In)));   // a patch of grey sky
-		const FLinearColor K(0, 0, 0, (float)(0.8 * In)), G(1, 1, 1, (float)(0.22 * In));
-		auto R = [&](double U0, double V0, double U1, double V1, const FLinearColor& C) { S.D.Rect(X0 + U0 * W, Y0 + V0 * H, X0 + U1 * W, Y0 + V1 * H, C); };
-		auto T = [&](double U0, double V0, double U1, double V1, double U2, double V2, const FLinearColor& C)
-		{
-			S.D.Tri(X0 + U0 * W, Y0 + V0 * H, X0 + U1 * W, Y0 + V1 * H, X0 + U2 * W, Y0 + V2 * H, C);
-		};
-		const double Gd = 0.84;
-		if (Index != 4) { R(0, Gd, 1, 1, K); }
-		switch (Index)
-		{
-		case 0:   // the wood: trunks and a hanging log
-			R(0.10, 0, 0.19, Gd, K); R(0.40, 0, 0.45, Gd, K); R(0.70, 0, 0.82, Gd, K); R(0.91, 0, 0.95, Gd, K);
-			R(0.50, 0.52, 0.66, 0.62, K); R(0.535, 0, 0.545, 0.52, K); R(0.615, 0, 0.625, 0.52, K);
-			break;
-		case 1:   // a hill and a dog
-			T(0, Gd, 0.66, Gd, 0.32, 0.5, K);
-			R(0.70, 0.66, 0.86, 0.75, K); R(0.84, 0.59, 0.91, 0.68, K); T(0.84, 0.59, 0.87, 0.59, 0.85, 0.52, K);
-			T(0.70, 0.66, 0.70, 0.71, 0.63, 0.58, K); R(0.71, 0.75, 0.735, Gd, K); R(0.83, 0.75, 0.855, Gd, K);
-			break;
-		case 2:   // jaws in the grass
-			for (int32 I = 0; I < 8; ++I) { T(0.14 + I * 0.09, Gd, 0.22 + I * 0.09, Gd, 0.18 + I * 0.09, Gd - 0.2, K); }
-			R(0.02, 0, 0.09, Gd, K);
-			break;
-		case 3:   // the ridge
-			R(0.46, 0.38, 1, Gd, K); T(0.08, Gd, 0.46, Gd, 0.46, 0.38, K);
-			R(0.80, 0, 0.86, 0.38, K);
-			break;
-		case 4:   // still water and a crate
-			R(0, Gd, 0.28, 1, K); R(0.74, Gd, 1, 1, K); R(0.28, 0.93, 0.74, 1, K);
-			R(0.28, 0.915, 0.74, 0.93, G); R(0.44, 0.72, 0.58, 0.93, K);
-			break;
-		case 5:   // racking
-			R(0.15, 0.2, 0.18, Gd, K); R(0.82, 0.2, 0.85, Gd, K); R(0.15, 0.32, 0.85, 0.36, K); R(0.15, 0.57, 0.85, 0.61, K);
-			R(0.24, 0.19, 0.37, 0.32, K); R(0.55, 0.42, 0.72, 0.57, K); R(0.30, 0.68, 0.45, Gd, K);
-			R(0.598, 0, 0.606, 0.1, K); T(0.55, 0.16, 0.655, 0.16, 0.602, 0.09, K);
-			break;
-		case 6:   // a wagon on the sidings
-			R(0.16, 0.38, 0.76, 0.70, K);
-			S.D.Circle(X0 + 0.28 * W, Y0 + 0.76 * H, 0.085 * H, K, 14); S.D.Circle(X0 + 0.64 * W, Y0 + 0.76 * H, 0.085 * H, K, 14);
-			R(0.89, 0.1, 0.91, Gd, K); R(0.85, 0.16, 0.95, 0.19, K);
-			break;
-		case 7:   // the station canopy
-			R(0, 0.2, 1, 0.28, K);
-			for (int32 I = 0; I < 10; ++I) { T(I * 0.1, 0.28, (I + 1) * 0.1, 0.28, (I + 0.5) * 0.1, 0.36, K); }
-			R(0.2, 0.28, 0.23, Gd, K); R(0.77, 0.28, 0.8, Gd, K);
-			S.D.Circle(X0 + 0.5 * W, Y0 + 0.56 * H, 0.09 * H, G, 16);
-			break;
-		case 8:   // the mountain
-			T(0, Gd, 0.62, Gd, 0.3, 0.1, K); T(0.4, Gd, 1, Gd, 0.72, 0.28, K);
-			break;
-		case 9:   // the storm
-			R(0.08, 0, 0.18, Gd, K); R(0.78, 0, 0.86, Gd, K);
-			T(0.50, 0.04, 0.58, 0.04, 0.46, 0.42, FLinearColor(1, 1, 1, (float)(0.5 * In)));
-			T(0.53, 0.36, 0.45, 0.36, 0.5, 0.8, FLinearColor(1, 1, 1, (float)(0.5 * In)));
-			break;
-		case 10:  // home: a house and the lamp post
-			R(0.52, 0.5, 0.86, Gd, K); T(0.47, 0.5, 0.91, 0.5, 0.69, 0.24, K);
-			R(0.2, 0.3, 0.22, Gd, K); R(0.2, 0.3, 0.3, 0.325, K);
-			S.D.SetBlend(SE_BLEND_Additive);
-			S.D.Glow(X0 + 0.3 * W, Y0 + 0.38 * H, 0.16 * H, FLinearColor(0.8f * (float)In, 0.5f * (float)In, 0.16f * (float)In, 1), FLinearColor(0, 0, 0, 1), 14);
-			S.D.SetBlend(SE_BLEND_Translucent);
-			break;
-		case 11:  // the quarry: a rock face and a rope from a pulley
-			R(0.5, 0.25, 1, Gd, K); R(0.40, 0.12, 0.415, Gd - 0.02, K); R(0.40, 0.10, 0.56, 0.13, K);
-			S.D.Circle(X0 + 0.41 * W, Y0 + 0.16 * H, 0.05 * H, K, 12);
-			break;
-		case 12:  // the rope bridge
-			R(0, 0.55, 0.2, 1, K); R(0.8, 0.55, 1, 1, K); R(0.18, 0.3, 0.2, 0.6, K); R(0.8, 0.3, 0.82, 0.6, K);
-			for (int32 I = 0; I < 6; ++I) { if (I != 3) { R(0.22 + I * 0.1, 0.56, 0.3 + I * 0.1, 0.6, K); } }
-			R(0.2, 0.40, 0.8, 0.415, K);
-			break;
-		case 13:  // the sawmill: a blade in the floor, a hammer above
-			S.D.Circle(X0 + 0.32 * W, Y0 + Gd * H, 0.16 * H, K, 16);
-			for (int32 I = 0; I < 7; ++I)
-			{
-				const double A = PI + I * (PI / 6.0);
-				T(0.32 + FMath::Cos(A - 0.12) * 0.16 * H / W, Gd + FMath::Sin(A - 0.12) * 0.16, 0.32 + FMath::Cos(A + 0.12) * 0.16 * H / W, Gd + FMath::Sin(A + 0.12) * 0.16,
-				  0.32 + FMath::Cos(A) * 0.22 * H / W, Gd + FMath::Sin(A) * 0.22, K);
-			}
-			R(0.66, 0, 0.70, 0.3, K); R(0.58, 0.3, 0.78, 0.52, K);
-			break;
-		case 14:  // the cistern: water coming up the steps
-			R(0, 0.5, 0.3, Gd, K); R(0.3, 0.62, 0.6, Gd, K); R(0.6, 0.74, 1, Gd, K);
-			R(0.3, 0.60, 1, 0.615, G); R(0.6, 0.66, 1, 0.672, G);
-			break;
-		case 15:  // the foundry: fire from a vent
-		case 18:  // the burning mill
-			if (Index == 18) { R(0.52, 0.34, 0.9, Gd, K); T(0.47, 0.34, 0.95, 0.34, 0.71, 0.12, K); }
-			else { R(0.1, 0.1, 0.9, 0.16, K); R(0.14, 0.16, 0.17, Gd, K); R(0.83, 0.16, 0.86, Gd, K); }
-			S.D.SetBlend(SE_BLEND_Additive);
-			{
-				const FLinearColor Fl(0.9f * (float)In, 0.5f * (float)In, 0.14f * (float)In, 1);
-				const double FX = Index == 18 ? 0.28 : 0.5;
-				T(FX - 0.09, Gd, FX + 0.09, Gd, FX + 0.01, 0.3, Fl); T(FX - 0.16, Gd, FX - 0.02, Gd, FX - 0.1, 0.5, Fl); T(FX + 0.03, Gd, FX + 0.16, Gd, FX + 0.11, 0.46, Fl);
-				S.D.Glow(X0 + FX * W, Y0 + 0.6 * H, 0.3 * H, FLinearColor(0.35f * (float)In, 0.2f * (float)In, 0.06f * (float)In, 1), FLinearColor(0, 0, 0, 1), 14);
-			}
-			S.D.SetBlend(SE_BLEND_Translucent);
-			break;
-		case 16:  // wolf wood
-		case 19:  // the pack
-			if (Index == 16) { R(0.06, 0, 0.14, Gd, K); R(0.88, 0, 0.94, Gd, K); } else { T(0.5, Gd, 1, Gd, 0.8, 0.2, K); }
-			for (int32 Wn = 0; Wn < (Index == 19 ? 2 : 1); ++Wn)
-			{
-				const double O = Wn * 0.26 - (Index == 19 ? 0.16 : 0.0);
-				R(0.34 + O, 0.60, 0.56 + O, 0.70, K); R(0.54 + O, 0.50, 0.64 + O, 0.62, K); T(0.62 + O, 0.54, 0.62 + O, 0.60, 0.72 + O, 0.60, K);
-				T(0.55 + O, 0.50, 0.59 + O, 0.50, 0.56 + O, 0.42, K); T(0.34 + O, 0.60, 0.34 + O, 0.65, 0.24 + O, 0.70, K);
-				R(0.36 + O, 0.70, 0.385 + O, Gd, K); R(0.52 + O, 0.70, 0.545 + O, Gd, K);
-				S.D.Circle(X0 + (0.60 + O) * W, Y0 + 0.545 * H, 0.012 * H, FLinearColor(1, 1, 1, (float)(0.9 * In)), 6);
-			}
-			break;
-		case 17:  // the pump house: a shaft, a rope, water at the bottom
-			R(0.2, 0, 0.26, Gd, K); R(0.74, 0, 0.8, Gd, K); R(0.26, 0.4, 0.5, 0.44, K); R(0.5, 0.2, 0.74, 0.24, K);
-			R(0.47, 0, 0.485, 0.4, K); R(0.26, 0.7, 0.74, Gd, K); R(0.26, 0.69, 0.74, 0.705, G);
-			break;
-		case 20:  // first light: a low sun behind another village
-			S.D.SetBlend(SE_BLEND_Additive);
-			S.D.Glow(X0 + 0.5 * W, Y0 + Gd * H, 0.42 * H, FLinearColor(0.5f * (float)In, 0.32f * (float)In, 0.12f * (float)In, 1), FLinearColor(0, 0, 0, 1), 18);
-			S.D.SetBlend(SE_BLEND_Translucent);
-			R(0.16, 0.56, 0.4, Gd, K); T(0.12, 0.56, 0.44, 0.56, 0.28, 0.36, K);
-			R(0.6, 0.62, 0.84, Gd, K); T(0.56, 0.62, 0.88, 0.62, 0.72, 0.44, K);
-			R(0, Gd, 1, 1, K);
-			break;
-		default:
-			break;
-		}
 	}
 
 	FString FormatClock(double Seconds)
@@ -504,138 +414,143 @@ namespace
 
 	void DrawLevelSelect(FScreenCtx& S)
 	{
+		// The chosen level fills the screen, playing itself. Swipe, tap a numeral or use the arrows to move
+		// along the road; tap the picture to go in.
 		FHLGame& G = S.Game;
-		const double In = SmoothStep(0.0, 0.35, G.ScreenTime);
-		S.Darken(0.62 * In);
-		const int32 Page = FMath::Clamp(G.LevelPage, 0, G.NumChapters() - 1);
-		static const TCHAR* ChapterNames[] = { TEXT("CHAPTER I   ·   THE WAY HOME"), TEXT("CHAPTER II   ·   THE LONG DARK") };
-		S.Text.Draw(Page < 2 ? ChapterNames[Page] : TEXT("LEVELS"), S.W * 0.5, S.H * 0.13, S.H * 0.036, WithAlpha(Ink, In), 0.5, 400);
+		const double In = SmoothStep(0.0, 0.5, G.ScreenTime);
+		const int32 I = G.StripTarget, N = G.NumLevels();
+		const bool bOpen = I < G.Save->UnlockedLevels;
+		S.Darken(G.StripFade * (bOpen || G.StripShown != I ? 1.0 : 0.94));
+		S.D.SetTransform(1, 0, 0);
+		S.D.SetBlend(SE_BLEND_Translucent);
+		S.D.RectV(0, 0, S.W, S.H * 0.26, FLinearColor(0, 0, 0, (float)(0.66 * In)), FLinearColor(0, 0, 0, 0));
+		S.D.RectV(0, S.H * 0.42, S.W, S.H * 0.78, FLinearColor(0, 0, 0, 0), FLinearColor(0, 0, 0, (float)(0.84 * In)));
+		S.D.Rect(0, S.H * 0.78, S.W, S.H, FLinearColor(0, 0, 0, (float)(0.84 * In)));
 
-		const int32 N = G.NumLevels();
-		FString Tally = FString::Printf(TEXT("%d of %d lights brought home   ·   %d of %d embers   ·   %d of %d medals"), G.NumCleared(), N, G.EmbersFound(), G.EmbersTotal(), G.MedalsEarned(), G.MedalsTotal());
-		if (G.TotalBestTime() > 0) { Tally += FString::Printf(TEXT("   ·   all levels %s"), *FormatClock(G.TotalBestTime())); }
-		S.Text.Draw(Tally, S.W * 0.5, S.H * 0.19, S.H * 0.021, WithAlpha(Dim, In), 0.5, 120);
-		const int32 Cols = N > 10 ? 6 : 5;
-		const double GridW = FMath::Min(S.W - S.SafeL() - S.SafeR() - S.H * 0.2, S.H * 1.75);
-		const double CellW = GridW / Cols, CellH = S.H * 0.27;
-		const double X0 = S.W * 0.5 - GridW * 0.5, Y0 = S.H * 0.25;
-		const int32 First = Page * FHLGame::kChapterSize, Last = FMath::Min(N, First + FHLGame::kChapterSize);
-		for (int32 I = First; I < Last; ++I)
+		static const TCHAR* Chapters[] = { TEXT("THE WAY HOME"), TEXT("THE LONG DARK") };
+		S.Text.Draw(Chapters[FMath::Clamp(I / FHLGame::kChapterSize, 0, 1)], S.W * 0.5, S.SafeT() + S.H * 0.08, S.H * 0.026, WithAlpha(Dim, In), 0.5, 500);
+		S.Text.Draw(FString::Printf(TEXT("%d of %d lights home"), G.NumCleared(), N), S.W - S.SafeR() - S.H * 0.06, S.SafeT() + S.H * 0.08, S.H * 0.021, WithAlpha(Faint, In), 1.0, 60);
+		DrawBack(S, In);
+
+		// The arrows, then the picture itself.
+		auto Arrow = [&](int32 Dir, int32 To)
 		{
-			const int32 R = (I - First) / Cols, C = (I - First) % Cols;
-			const double CX = X0 + CellW * (C + 0.5), CY = Y0 + CellH * (R + 0.5);
-			const bool bOpen = I < G.Save->UnlockedLevels;
+			const double X = Dir == 0 ? S.SafeL() + S.H * 0.08 : S.W - S.SafeR() - S.H * 0.08, Y = S.H * 0.45, R = S.H * 0.03;
 			FHLButton B;
-			B.Box = FBox2D(FVector2D(CX - CellW * 0.45, CY - CellH * 0.44), FVector2D(CX + CellW * 0.45, CY + CellH * 0.44));
+			B.Box = FBox2D(FVector2D(X - R * 3.0, Y - R * 4.5), FVector2D(X + R * 3.0, Y + R * 4.5));
+			B.Action = EHLAction::StripTo;
+			B.Param = To;
+			B.bEnabled = To >= 0 && To < N;
+			G.Buttons.Add(B);
+			if (B.bEnabled) { DrawChevron(S, X, Y, R, Dir, WithAlpha(Ink, In * 0.6)); }
+		};
+		Arrow(0, I - 1);
+		Arrow(1, I + 1);
+		{
+			FHLButton B;
+			B.Box = FBox2D(FVector2D(S.W * 0.2, S.H * 0.18), FVector2D(S.W * 0.8, S.H * 0.82));
 			B.Action = EHLAction::SelectLevel;
 			B.Param = I;
 			B.bEnabled = bOpen;
-			const int32 Index = G.Buttons.Add(B);
-			const bool bFocus = Index == G.Focus && bOpen;
-
-			S.D.SetBlend(SE_BLEND_Translucent);
-			S.D.SetTransform(1, 0, 0);
-			const FLinearColor Edge = WithAlpha(bFocus ? Ember : (bOpen ? Dim : Faint), In * (bFocus ? 0.9 : 0.35));
-			const double T = FMath::Max(1.0, S.U * 0.5);
-			const FBox2D& Bx = B.Box;
-			S.D.Rect(Bx.Min.X, Bx.Min.Y, Bx.Max.X, Bx.Min.Y + T, Edge);
-			S.D.Rect(Bx.Min.X, Bx.Max.Y - T, Bx.Max.X, Bx.Max.Y, Edge);
-			S.D.Rect(Bx.Min.X, Bx.Min.Y, Bx.Min.X + T, Bx.Max.Y, Edge);
-			S.D.Rect(Bx.Max.X - T, Bx.Min.Y, Bx.Max.X, Bx.Max.Y, Edge);
-			if (bFocus) { S.D.Rect(Bx.Min.X, Bx.Min.Y, Bx.Max.X, Bx.Max.Y, WithAlpha(Ember, 0.06 * In)); }
-			if (bOpen)
-			{
-				DrawLevelIcon(S, I, Bx, In);
-				// the embers of this chapter, top left
-				const int32 Count = (int32)GetLevels()[I].Embers.size();
-				S.D.SetBlend(SE_BLEND_Translucent);
-				for (int32 K = 0; K < Count; ++K)
-				{
-					const bool bGot = G.Save->EmberMask.IsValidIndex(I) && ((G.Save->EmberMask[I] >> K) & 1);
-					const double EX = Bx.Min.X + CellW * 0.08 + K * S.H * 0.017, EY = Bx.Min.Y + CellH * 0.1, ER = S.H * 0.006;
-					S.D.Quad(FVector2D(EX, EY - ER), FVector2D(EX + ER * 0.75, EY), FVector2D(EX, EY + ER), FVector2D(EX - ER * 0.75, EY), bGot ? WithAlpha(Ember, In) : WithAlpha(Faint, In * 0.7));
-				}
-			}
-
-			if (bOpen)
-			{
-				// the level's three medals, down the right edge
-				const int32 Bits = G.Save->Medals.IsValidIndex(I) ? G.Save->Medals[I] : 0;
-				for (int32 K = 0; K < 3; ++K)
-				{
-					const double MX = Bx.Max.X - CellW * 0.09, MY = Bx.Min.Y + CellH * (0.27 + K * 0.1), MR = S.H * 0.0062;
-					S.D.SetBlend(SE_BLEND_Translucent);
-					if ((Bits >> K) & 1) { S.D.Circle(MX, MY, MR, WithAlpha(Ember, In), 12); }
-					else { S.D.Ring(MX, MY, MR * 0.7, MR, WithAlpha(Faint, In * 0.8), WithAlpha(Faint, In * 0.8), 12); }
-				}
-			}
-
-			const FLinearColor NumCol = WithAlpha(bOpen ? Ink : Faint, In);
-			FHLUI::DrawSerifWord(S.D, Roman(I + 1), CX, CY - CellH * 0.02, CellH * 0.24, CellH * 0.03, NumCol);
-			const FString Name = UTF8_TO_TCHAR(GetLevels()[I].Name.c_str());
-			S.Text.Draw(bOpen ? Name : FString(TEXT("· · ·")), CX, CY + CellH * 0.16, S.H * 0.021, WithAlpha(bOpen ? Dim : Faint, In), 0.5, 60);
-			const float Best = G.Save->BestTimes.IsValidIndex(I) ? G.Save->BestTimes[I] : 0.f;
-			if (bOpen && Best > 0)
-			{
-				S.Text.Draw(FString::Printf(TEXT("best %s"), *FormatClock(Best)), CX, CY + CellH * 0.28, S.H * 0.018, WithAlpha(Faint, In), 0.5, 80);
-			}
-			if (bOpen)
-			{
-				// One pip for each checkpoint of the level: lit as far as the child has got.
-				const int32 Total = (int32)GetLevels()[I].Checkpoints.size(), Lit = G.ReachedCheckpoints(I);
-				const double Gap = FMath::Min(CellW * 0.085, S.H * 0.02), PY = CY + CellH * 0.385, PipR = S.H * 0.0042;
-				S.D.SetTransform(1, 0, 0);
-				for (int32 K = 0; K < Total; ++K)
-				{
-					const double PX = CX + (K - (Total - 1) * 0.5) * Gap;
-					S.D.SetBlend(SE_BLEND_Translucent);
-					S.D.Circle(PX, PY, PipR, K < Lit ? WithAlpha(Ember, In) : WithAlpha(Faint, In * 0.6), 10);
-				}
-			}
-			if (bOpen && Best > 0)
-			{
-				// a tiny lit wick on finished levels
-				S.D.SetBlend(SE_BLEND_Additive);
-				S.D.Glow(Bx.Max.X - CellW * 0.08, Bx.Min.Y + CellH * 0.1, S.H * 0.012, FLinearColor(0.9f, 0.55f, 0.18f, 1), FLinearColor(0, 0, 0, 1), 10);
-				S.D.SetBlend(SE_BLEND_Translucent);
-			}
+			G.Buttons.Add(B);
 		}
-		// Turn the page to the other chapter.
-		if (G.NumChapters() > 1)
+
+		const double CX = S.W * 0.5;
+		const HL::FLevelDef& L = GetLevels()[I];
+		if (bOpen)
 		{
-			const double BY = Y0 + CellH * 2.0 + S.H * 0.075;
-			S.Button(TEXT("‹  CHAPTER I"), S.W * 0.5 - S.H * 0.3, BY, S.H * 0.026, EHLAction::PageLevels, -1, Page > 0, In * (Page > 0 ? 1.0 : 0.3));
-			S.Button(TEXT("CHAPTER II  ›"), S.W * 0.5 + S.H * 0.3, BY, S.H * 0.026, EHLAction::PageLevels, 1, Page < G.NumChapters() - 1, In * (Page < G.NumChapters() - 1 ? 1.0 : 0.3));
+			S.Text.Draw(UTF8_TO_TCHAR(L.Name.c_str()), CX, S.H * 0.6, S.H * 0.058, WithAlpha(Ink, In), 0.5, 80);
+			DrawDanger(S, CX, S.H * 0.672, S.H * 0.024, L.Danger, In);
+
+			// what has been found and won here
+			const float Best = G.Save->BestTimes.IsValidIndex(I) ? G.Save->BestTimes[I] : 0.f;
+			const double Y = S.H * 0.728, Gap = S.H * 0.032;
+			S.D.SetTransform(1, 0, 0);
+			for (int32 K = 0; K < 3; ++K)
+			{
+				const bool bGot = G.Save->EmberMask.IsValidIndex(I) && ((G.Save->EmberMask[I] >> K) & 1);
+				const double X = CX - S.H * 0.17 + K * Gap, R = S.H * 0.0095;
+				S.D.SetBlend(SE_BLEND_Translucent);
+				S.D.Quad(FVector2D(X, Y - R), FVector2D(X + R * 0.75, Y), FVector2D(X, Y + R), FVector2D(X - R * 0.75, Y), bGot ? WithAlpha(Ember, In) : WithAlpha(Faint, In * 0.6));
+			}
+			S.Text.Draw(Best > 0 ? FormatClock(Best) : FString(TEXT("not yet home")), CX, Y, S.H * 0.021, WithAlpha(Dim, In), 0.5, 40);
+			const int32 Bits = G.Save->Medals.IsValidIndex(I) ? G.Save->Medals[I] : 0;
+			S.D.SetTransform(1, 0, 0);
+			for (int32 K = 0; K < 3; ++K)
+			{
+				const double X = CX + S.H * 0.17 - (2 - K) * Gap, R = S.H * 0.0085;
+				S.D.SetBlend(SE_BLEND_Translucent);
+				if ((Bits >> K) & 1) { S.D.Circle(X, Y, R, WithAlpha(Ember, In), 14); }
+				else { S.D.Ring(X, Y, R * 0.75, R, WithAlpha(Faint, In * 0.8), WithAlpha(Faint, In * 0.8), 14); }
+			}
+			const float Beat = (float)(0.75 + 0.25 * FMath::Sin(G.RealTime * 2.4));
+			S.Text.Draw(S.Ctx.bShowTouch ? TEXT("tap to go in") : TEXT("ENTER   go in"), CX, S.H * 0.785, S.H * 0.024, WithAlpha(Ember, In * Beat), 0.5, 200);
 		}
-		DrawBack(S, In);
+		else
+		{
+			S.Text.Draw(TEXT("·   ·   ·"), CX, S.H * 0.6, S.H * 0.05, WithAlpha(Faint, In), 0.5, 80);
+			S.Text.Draw(TEXT("the light has not reached this far"), CX, S.H * 0.68, S.H * 0.024, WithAlpha(Dim, In), 0.5, 100);
+		}
+
+		// The road: every level a lamp on a line, lit once its light is home.
+		const double Pitch = S.H * 0.16, LineY = S.H * 0.872;
+		S.D.SetTransform(1, 0, 0);
+		S.D.SetBlend(SE_BLEND_Translucent);
+		const double L0 = FMath::Max(0.0, CX - G.StripPos * Pitch), L1 = FMath::Min(S.W, CX + (N - 1 - G.StripPos) * Pitch);
+		S.D.Rect(L0, LineY - 0.5, L1, LineY + FMath::Max(1.0, S.U * 0.3), WithAlpha(Faint, In * 0.5));
+		for (int32 K = 0; K < N; ++K)
+		{
+			const double X = CX + (K - G.StripPos) * Pitch;
+			if (X < -Pitch || X > S.W + Pitch) { continue; }
+			const double Near = FMath::Clamp(1.0 - FMath::Abs(K - G.StripPos), 0.0, 1.0);
+			const bool bK = K < G.Save->UnlockedLevels, bHome = G.Save->BestTimes.IsValidIndex(K) && G.Save->BestTimes[K] > 0;
+			const float A = (float)In;
+			S.D.SetTransform(1, 0, 0);
+			S.D.SetBlend(SE_BLEND_Translucent);
+			S.D.Circle(X, LineY, S.H * (0.006 + 0.003 * Near), bHome ? WithAlpha(Ember, In) : WithAlpha(bK ? Dim : Faint, In), 14);
+			if (bHome)
+			{
+				S.D.SetBlend(SE_BLEND_Additive);
+				S.D.Glow(X, LineY, S.H * (0.022 + 0.016 * Near), FLinearColor(0.7f * A, 0.42f * A, 0.13f * A, 1), FLinearColor(0, 0, 0, 1), 16);
+			}
+			const double NH = S.H * (0.028 + 0.016 * Near);
+			FHLUI::DrawSerifWord(S.D, Roman(K + 1), X, LineY + S.H * 0.032 + NH, NH, NH * 0.12, WithAlpha(bK ? (Near > 0.5 ? Ink : Dim) : Faint, In));
+			FHLButton B;
+			B.Box = FBox2D(FVector2D(X - Pitch * 0.48, S.H * 0.835), FVector2D(X + Pitch * 0.48, S.H));
+			B.Action = EHLAction::StripTo;
+			B.Param = K;
+			G.Buttons.Add(B);
+		}
 	}
 
 	void DrawSettings(FScreenCtx& S)
 	{
 		FHLGame& G = S.Game;
 		const double In = SmoothStep(0.0, 0.35, G.ScreenTime);
-		S.Darken(0.64 * In);
-		S.Text.Draw(TEXT("SETTINGS"), S.W * 0.5, S.H * 0.14, S.H * 0.042, WithAlpha(Ink, In), 0.5, 500);
+		S.Darken(0.8 * In);
+		S.Text.Draw(TEXT("SETTINGS"), S.W * 0.5, S.H * 0.14, S.H * 0.036, WithAlpha(Ink, In), 0.5, 600);
 		const UHLSaveGame* Sv = G.Save;
 		auto OnOff = [](bool b) { return b ? TEXT("ON") : TEXT("OFF"); };
+		const bool bTouch = S.Ctx.bShowTouch || S.Ctx.bTouchDevice;
 		const TCHAR* Touch = Sv->TouchMode == EHLTouchMode::Auto ? TEXT("AUTO") : (Sv->TouchMode == EHLTouchMode::On ? TEXT("ON") : TEXT("OFF"));
-		const double Px = S.H * 0.026, Step = S.H * 0.066, Y = S.H * 0.235;
-		S.Button(FString::Printf(TEXT("MUSIC   %s"), OnOff(Sv->bMusic)), S.W * 0.5, Y, Px, EHLAction::ToggleMusic, 0, true, In);
-		S.Button(FString::Printf(TEXT("SOUND   %s"), OnOff(Sv->bSound)), S.W * 0.5, Y + Step, Px, EHLAction::ToggleSound, 0, true, In);
-		S.Button(FString::Printf(TEXT("TOUCH CONTROLS   %s"), Touch), S.W * 0.5, Y + Step * 2, Px, EHLAction::CycleTouch, 0, true, In);
-		S.Button(FString::Printf(TEXT("FILM GRAIN   %s"), OnOff(Sv->bFilmGrain)), S.W * 0.5, Y + Step * 3, Px, EHLAction::ToggleGrain, 0, true, In);
-		S.Button(FString::Printf(TEXT("REDUCE FLASHING   %s"), OnOff(Sv->bReduceFlashing)), S.W * 0.5, Y + Step * 4, Px, EHLAction::ToggleFlashing, 0, true, In);
-		S.Button(FString::Printf(TEXT("TIMER   %s"), OnOff(Sv->bTimer)), S.W * 0.5, Y + Step * 5, Px, EHLAction::ToggleTimer, 0, true, In);
-		double Row = 6.0;
-		if (S.Ctx.bShowTouch || S.Ctx.bTouchDevice)
+		const TCHAR* Size = Sv->PadScale < 0.9f ? TEXT("SMALL") : (Sv->PadScale < 1.1f ? TEXT("NORMAL") : TEXT("LARGE"));
+		const double Px = S.H * 0.03, Step = S.H * 0.115, Y = S.H * 0.29, XL = S.W * 0.5 - S.H * 0.4, XR = S.W * 0.5 + S.H * 0.4;
+		S.Button(FString::Printf(TEXT("MUSIC   %s"), OnOff(Sv->bMusic)), XL, Y, Px, EHLAction::ToggleMusic, 0, true, In);
+		S.Button(FString::Printf(TEXT("SOUND   %s"), OnOff(Sv->bSound)), XL, Y + Step, Px, EHLAction::ToggleSound, 0, true, In);
+		S.Button(FString::Printf(TEXT("HINTS   %s"), Sv->bHintsAlways ? TEXT("ALWAYS") : TEXT("WHEN STUCK")), XL, Y + Step * 2, Px, EHLAction::ToggleHints, 0, true, In);
+		S.Button(FString::Printf(TEXT("TIMER   %s"), OnOff(Sv->bTimer)), XL, Y + Step * 3, Px, EHLAction::ToggleTimer, 0, true, In);
+		S.Button(TEXT("PRIVACY POLICY"), XL, Y + Step * 4, Px, EHLAction::PrivacyPolicy, 0, true, In);
+		double Row = 0;
+		auto Right = [&](const FString& Label, EHLAction Action) { S.Button(Label, XR, Y + Step * Row, Px, Action, 0, true, In); Row += 1.0; };
+		Right(FString::Printf(TEXT("TOUCH CONTROLS   %s"), Touch), EHLAction::CycleTouch);
+		if (bTouch)
 		{
-			const TCHAR* Size = Sv->PadScale < 0.9f ? TEXT("SMALL") : (Sv->PadScale < 1.1f ? TEXT("NORMAL") : TEXT("LARGE"));
-			S.Button(FString::Printf(TEXT("PAD SIZE   %s"), Size), S.W * 0.5, Y + Step * Row, Px, EHLAction::CyclePadSize, 0, true, In);
-			S.Button(TEXT("CALIBRATE TOUCH"), S.W * 0.5, Y + Step * (Row + 1.0), Px, EHLAction::Calibrate, 0, true, In);
-			Row += 2.0;
+			Right(FString::Printf(TEXT("PAD SIZE   %s"), Size), EHLAction::CyclePadSize);
+			Right(TEXT("CALIBRATE TOUCH"), EHLAction::Calibrate);
 		}
-		S.Button(TEXT("PRIVACY POLICY"), S.W * 0.5, Y + Step * Row, Px, EHLAction::PrivacyPolicy, 0, true, In);
-		S.Button(TEXT("CREDITS"), S.W * 0.5, Y + Step * (Row + 1.0), Px, EHLAction::Credits, 0, true, In);
+		Right(FString::Printf(TEXT("FILM GRAIN   %s"), OnOff(Sv->bFilmGrain)), EHLAction::ToggleGrain);
+		Right(FString::Printf(TEXT("REDUCE FLASHING   %s"), OnOff(Sv->bReduceFlashing)), EHLAction::ToggleFlashing);
+		S.Button(TEXT("CREDITS"), S.W * 0.5, Y + Step * 5, Px, EHLAction::Credits, 0, true, In);
 		DrawBack(S, In);
 	}
 
@@ -695,7 +610,8 @@ namespace
 		S.Text.Draw(G.bWelcome ? TEXT("WELCOME BACK") : TEXT("PAUSED"), S.W * 0.5, S.H * 0.17, S.H * 0.045, WithAlpha(Ink, In), 0.5, 600);
 		S.Text.Draw(FString::Printf(TEXT("%s  ·  %s"), *Roman(G.LevelIndex + 1), UTF8_TO_TCHAR(G.CurrentLevel().Name.c_str())),
 			S.W * 0.5, S.H * 0.24, S.H * 0.024, WithAlpha(Dim, In), 0.5, 200);
-		const double Px = S.H * 0.032, Step = S.H * 0.09, Y = S.H * 0.36;
+		const double Px = S.H * 0.03, Step = S.H * 0.08, Y = S.H * 0.36;
+		DrawLantern(S, S.H * 0.9, G.LightPoints(), In * 0.9);
 		if (G.bWelcome)
 		{
 			const int32 Cairns = (int32)G.CurrentLevel().Checkpoints.size();
@@ -740,24 +656,26 @@ namespace
 	{
 		FHLGame& G = S.Game;
 		const double In = SmoothStep(0.0, 1.0, G.ScreenTime);
-		S.Darken(0.5 * In);
-		const double Y = S.H * 0.30;
-		S.Text.Draw(bEnding ? TEXT("Every light is home.") : TEXT("The light is home."), S.W * 0.5, Y, S.H * 0.062, WithAlpha(Ink, In), 0.5, 60);
-		if (bEnding)
-		{
-			S.Text.Draw(TEXT("thank you for carrying it"), S.W * 0.5, Y + S.H * 0.075, S.H * 0.026, WithAlpha(Dim, In), 0.5, 300);
-		}
-		FString Stats = FString::Printf(TEXT("%s  ·  %s   ·   time %s   ·   %d %s   ·   embers %d of %d"), *Roman(G.LevelIndex + 1),
-			UTF8_TO_TCHAR(G.CurrentLevel().Name.c_str()), *FormatClock(G.ResultTime), G.ResultDeaths, G.ResultDeaths == 1 ? TEXT("fall") : TEXT("falls"),
-			G.Sim.EmbersTaken(), (int32)G.Sim.EmberTaken.size());
-		S.Text.Draw(Stats, S.W * 0.5, Y + S.H * (bEnding ? 0.14 : 0.09), S.H * 0.023, WithAlpha(Dim, In), 0.5, 120);
-		if (G.bNewBest && G.ScreenTime > 0.6)
-		{
-			S.Text.Draw(TEXT("new best"), S.W * 0.5, Y + S.H * (bEnding ? 0.185 : 0.135), S.H * 0.02, WithAlpha(Ember, SmoothStep(0.6, 1.2, G.ScreenTime)), 0.5, 400);
-		}
+		S.Darken(0.72 * In);
+		S.Text.Draw(bEnding ? TEXT("Every light is home.") : TEXT("The light is home."), S.W * 0.5, S.H * 0.17, S.H * 0.062, WithAlpha(Ink, In), 0.5, 60);
+		const FString Stats = FString::Printf(TEXT("%s   ·   %s   ·   %d %s"), UTF8_TO_TCHAR(G.CurrentLevel().Name.c_str()), *FormatClock(G.ResultTime),
+			G.ResultDeaths, G.ResultDeaths == 1 ? TEXT("fall") : TEXT("falls"));
+		S.Text.Draw(bEnding ? FString(TEXT("thank you for carrying it")) : Stats, S.W * 0.5, S.H * 0.245, S.H * 0.024, WithAlpha(Dim, In), 0.5, 120);
+		if (G.bNewBest && !bEnding) { S.Text.Draw(TEXT("new best"), S.W * 0.5, S.H * 0.285, S.H * 0.019, WithAlpha(Ember, SmoothStep(0.6, 1.2, G.ScreenTime)), 0.5, 400); }
 
-		DrawMedals(S, S.H * 0.545, SmoothStep(0.4, 1.0, G.ScreenTime));
-		const double Px = S.H * 0.034, BY = S.H * 0.69, Step = S.H * 0.085;
+		DrawMedals(S, S.H * 0.365, SmoothStep(0.4, 1.0, G.ScreenTime));
+
+		// The light just earned pours into the lantern; if it was enough, the lantern grows.
+		{
+			const double LIn = SmoothStep(1.0, 1.6, G.ScreenTime), Fill = SmoothStep(1.4, 3.0, G.ScreenTime);
+			const double Now = FMath::Lerp((double)G.PointsAtStart, (double)G.LightPoints(), Fill);
+			DrawLantern(S, S.H * 0.565, Now, LIn);
+			if (FHLGame::RankFor(G.LightPoints()) > FHLGame::RankFor(G.PointsAtStart) && Fill > 0.9)
+			{
+				S.Text.Draw(TEXT("your lantern has grown: it reaches further into the dark"), S.W * 0.5, S.H * 0.605, S.H * 0.021, WithAlpha(Ember, SmoothStep(2.8, 3.4, G.ScreenTime)), 0.5, 80);
+			}
+		}
+		const double Px = S.H * 0.034, BY = S.H * 0.7, Step = S.H * 0.09;
 		const double BIn = SmoothStep(0.5, 1.3, G.ScreenTime);
 		if (bEnding)
 		{
@@ -778,27 +696,38 @@ namespace
 		const FHLTouchLayout L = FHLTouchLayout::Compute(S.W, S.H, S.Ctx.Safe, S.Ctx.PadScale);
 		S.D.SetTransform(1, 0, 0);
 		S.D.SetBlend(SE_BLEND_Translucent);
+		// Named for the first two levels; after that just marks on the glass, faint until touched.
+		const bool bNamed = S.Game.LevelIndex < 2;
+		const float Q = bNamed ? 1.f : (float)FMath::Lerp(1.0, 0.55, SmoothStep(4.0, 7.0, S.Game.LevelTime));
 		auto Pad = [&](const FVector2D& C, double R, bool bDown)
 		{
-			S.D.Circle(C.X, C.Y, R, FLinearColor(1, 1, 1, bDown ? 0.16f : 0.06f), 36);
-			S.D.Ring(C.X, C.Y, R - FMath::Max(1.5, S.U * 0.7), R, FLinearColor(1, 1, 1, bDown ? 0.55f : 0.28f), FLinearColor(1, 1, 1, bDown ? 0.55f : 0.28f), 40);
+			S.D.Circle(C.X, C.Y, R, FLinearColor(1, 1, 1, bDown ? 0.16f : 0.045f * Q), 36);
+			const FLinearColor Edge(1, 1, 1, bDown ? 0.5f : 0.2f * Q);
+			S.D.Ring(C.X, C.Y, R - FMath::Max(1.2, S.U * 0.45), R, Edge, Edge, 40);
 		};
+		auto Mark = [&](bool bDown) { return FLinearColor(1, 1, 1, bDown ? 0.9f : 0.55f * Q); };
 		Pad(L.Left, L.Radius, S.Ctx.bLeftDown);
 		Pad(L.Right, L.Radius, S.Ctx.bRightDown);
 		Pad(L.Jump, L.JumpRadius, S.Ctx.bJumpDown);
 		Pad(L.Slide, L.Radius, S.Ctx.bSlideDown);
 		const bool bAct = ShowAct(S.Game.Sim);
 		if (bAct) { Pad(L.Act, L.Radius, S.Ctx.bActDown); }
-		const double A = L.Radius * 0.34;
-		const FLinearColor G(1, 1, 1, 0.6f);
-		S.D.Tri(L.Left.X - A, L.Left.Y, L.Left.X + A * 0.7, L.Left.Y - A, L.Left.X + A * 0.7, L.Left.Y + A, G);
-		S.D.Tri(L.Right.X + A, L.Right.Y, L.Right.X - A * 0.7, L.Right.Y - A, L.Right.X - A * 0.7, L.Right.Y + A, G);
-		S.Text.Draw(TEXT("JUMP"), L.Jump.X, L.Jump.Y, L.JumpRadius * 0.34, FLinearColor(1, 1, 1, 0.65f), 0.5, 250);
-		S.Text.Draw(TEXT("SLIDE"), L.Slide.X, L.Slide.Y, L.Radius * 0.34, FLinearColor(1, 1, 1, 0.65f), 0.5, 200);
+		DrawChevron(S, L.Left.X, L.Left.Y, L.Radius * 0.42, 0, Mark(S.Ctx.bLeftDown));
+		DrawChevron(S, L.Right.X, L.Right.Y, L.Radius * 0.42, 1, Mark(S.Ctx.bRightDown));
+		const double Lift = bNamed ? 0.2 : 0.0;
+		DrawChevron(S, L.Jump.X, L.Jump.Y - L.JumpRadius * Lift, L.JumpRadius * 0.42, 2, Mark(S.Ctx.bJumpDown));
+		DrawChevron(S, L.Slide.X, L.Slide.Y - L.Radius * Lift, L.Radius * 0.42, 3, Mark(S.Ctx.bSlideDown));
+		if (bNamed)
+		{
+			S.Text.Draw(TEXT("JUMP"), L.Jump.X, L.Jump.Y + L.JumpRadius * 0.42, L.JumpRadius * 0.24, FLinearColor(1, 1, 1, 0.6f), 0.5, 200);
+			S.Text.Draw(TEXT("SLIDE"), L.Slide.X, L.Slide.Y + L.Radius * 0.42, L.Radius * 0.26, FLinearColor(1, 1, 1, 0.6f), 0.5, 160);
+		}
 		if (bAct)
 		{
+			// The word stays: it changes with what is in reach, and it lights up when that is something.
 			const FString Label = ActLabel(S.Game.Sim);
-			S.Text.Draw(Label, L.Act.X, L.Act.Y, L.Radius * (Label.Len() > 5 ? 0.27 : 0.34), FLinearColor(1, 1, 1, 0.65f), 0.5, Label.Len() > 5 ? 80 : 200);
+			const bool bThing = S.Game.Sim.ActKind() != HL::EActKind::Whistle;
+			S.Text.Draw(Label, L.Act.X, L.Act.Y, L.Radius * (Label.Len() > 5 ? 0.27 : 0.34), bThing ? WithAlpha(Ember, 0.95) : FLinearColor(1, 1, 1, 0.55f * Q), 0.5, Label.Len() > 5 ? 80 : 200);
 		}
 	}
 
@@ -813,9 +742,19 @@ namespace
 		if (CardA > 0.001)
 		{
 			const double Y = S.H * 0.2;
+			S.D.SetTransform(1, 0, 0);
+			S.D.SetBlend(SE_BLEND_Translucent);
+			S.D.RectV(0, 0, S.W, S.H * 0.28, FLinearColor(0, 0, 0, (float)(0.62 * CardA)), FLinearColor(0, 0, 0, (float)(0.5 * CardA)));
+			S.D.RectV(0, S.H * 0.28, S.W, S.H * 0.62, FLinearColor(0, 0, 0, (float)(0.5 * CardA)), FLinearColor(0, 0, 0, 0));
 			FHLUI::DrawSerifWord(S.D, Roman(G.LevelIndex + 1), S.W * 0.5, Y, S.H * 0.05, S.H * 0.006, WithAlpha(Ink, CardA));
 			S.Text.Draw(UTF8_TO_TCHAR(L.Name.c_str()), S.W * 0.5, Y + S.H * 0.06, S.H * 0.036, WithAlpha(Ink, CardA), 0.5, 300);
 			S.Text.Draw(UTF8_TO_TCHAR(L.Subtitle.c_str()), S.W * 0.5, Y + S.H * 0.11, S.H * 0.024, WithAlpha(Ink, CardA * 0.8), 0.5, 150);
+			DrawDanger(S, S.W * 0.5, Y + S.H * 0.17, S.H * 0.026, L.Danger, CardA);
+			const int32 Before = G.LevelIndex > 0 ? GetLevels()[G.LevelIndex - 1].Danger : L.Danger;
+			if (L.Danger != Before)
+			{
+				S.Text.Draw(L.Danger > Before ? TEXT("the dark deepens") : TEXT("a little rest"), S.W * 0.5, Y + S.H * 0.22, S.H * 0.021, WithAlpha(Ember, CardA * 0.9), 0.5, 300);
+			}
 		}
 
 		// First-level controls hint
@@ -837,12 +776,15 @@ namespace
 			}
 			S.D.SetTransform(1, 0, 0);
 			S.D.SetBlend(SE_BLEND_Translucent);
-			for (int32 K = 0; K < (int32)G.Sim.EmberTaken.size(); ++K)
+			// They show themselves as the level opens and when one is found, then leave the picture alone.
+			const double Since = G.RealTime - G.EmberStamp;
+			const double Pips = FMath::Max(1.0 - SmoothStep(5.0, 6.5, T), Since >= 0 ? 1.0 - SmoothStep(3.0, 4.0, Since) : 0.0);
+			for (int32 K = 0; K < (int32)G.Sim.EmberTaken.size() && Pips > 0.01; ++K)
 			{
 				const double EX = LX + S.H * 0.008 + K * S.H * 0.03, EY = LY + S.H * 0.045, ER = S.H * 0.009;
 				const bool bGot = G.Sim.EmberTaken[K];
 				S.D.Quad(FVector2D(EX, EY - ER), FVector2D(EX + ER * 0.75, EY), FVector2D(EX, EY + ER), FVector2D(EX - ER * 0.75, EY),
-					bGot ? WithAlpha(Ember, 0.95) : FLinearColor(1, 1, 1, 0.2f));
+					bGot ? WithAlpha(Ember, 0.95 * Pips) : FLinearColor(1, 1, 1, (float)(0.2 * Pips)));
 			}
 		}
 
@@ -867,7 +809,18 @@ namespace
 		}
 
 		// Keyboard: say what E would do now.
-		if (!S.Ctx.bShowTouch && ShowAct(G.Sim))
+		// The lantern has just grown.
+		{
+			const double Since = G.RealTime - G.RankStamp;
+			const double A = Since >= 0 && Since < 4.5 ? SmoothStep(0.0, 0.5, Since) * (1.0 - SmoothStep(3.4, 4.4, Since)) : 0.0;
+			if (A > 0.01)
+			{
+				S.Text.Draw(TEXT("your lantern grows"), S.W * 0.5, S.H * 0.17, S.H * 0.024, WithAlpha(Ink, A * 0.9), 0.5, 240);
+				S.Text.Draw(FHLGame::RankName(G.LanternRank), S.W * 0.5, S.H * 0.225, S.H * 0.044, WithAlpha(Ember, A), 0.5, 160);
+			}
+		}
+
+		if (!S.Ctx.bShowTouch && ShowAct(G.Sim) && (G.LevelIndex < 3 || G.Sim.ActKind() != HL::EActKind::Whistle))
 		{
 			S.Text.Draw(FString::Printf(TEXT("E  ·  %s"), ActLabel(G.Sim)), S.W - S.SafeR() - S.H * 0.05, S.H - S.SafeB() - S.H * 0.06, S.H * 0.024,
 				WithAlpha(Ink, G.Sim.ActKind() == HL::EActKind::Whistle ? 0.45 : 0.85), 1.0, 160);
@@ -881,11 +834,11 @@ namespace
 			B.Box = FBox2D(C - FVector2D(R * 1.6, R * 1.6), C + FVector2D(R * 1.6, R * 1.6));
 			B.Action = EHLAction::Pause;
 			G.Buttons.Add(B);
+			const float PA = (float)FMath::Lerp(0.42, 0.2, SmoothStep(4.0, 6.0, T));   // two quiet bars, no ring
 			S.D.SetTransform(1, 0, 0);
 			S.D.SetBlend(SE_BLEND_Translucent);
-			S.D.Ring(C.X, C.Y, R - FMath::Max(1.2, S.U * 0.5), R, FLinearColor(1, 1, 1, 0.3f), FLinearColor(1, 1, 1, 0.3f), 32);
-			S.D.Rect(C.X - R * 0.32, C.Y - R * 0.4, C.X - R * 0.12, C.Y + R * 0.4, FLinearColor(1, 1, 1, 0.45f));
-			S.D.Rect(C.X + R * 0.12, C.Y - R * 0.4, C.X + R * 0.32, C.Y + R * 0.4, FLinearColor(1, 1, 1, 0.45f));
+			S.D.Rect(C.X - R * 0.32, C.Y - R * 0.4, C.X - R * 0.12, C.Y + R * 0.4, FLinearColor(1, 1, 1, PA));
+			S.D.Rect(C.X + R * 0.12, C.Y - R * 0.4, C.X + R * 0.32, C.Y + R * 0.4, FLinearColor(1, 1, 1, PA));
 		}
 
 		if (S.Ctx.bShowTouch) { DrawTouchControls(S); }
