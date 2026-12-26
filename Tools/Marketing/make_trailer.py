@@ -33,13 +33,14 @@ common = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', '
 
 # 16:9, as shot
 wide = os.path.join(out, wide_name)
-subprocess.check_call([ff, '-y', '-framerate', '30', '-i', frames, '-i', wav, '-vf', 'fade=t=out:st=29.3:d=0.7',
+if 'reel' not in sys.argv[1:]:   # "reel" remakes only the 9:16 cut
+    subprocess.check_call([ff, '-y', '-framerate', '30', '-i', frames, '-i', wav, '-vf', 'fade=t=out:st=29.3:d=0.7',
                        '-af', audio] + common + [wide])
 
 # 9:16 for Reels
 vf = (
     "[0:v]scale=1280:720,split=2[a][b];"
-    "[a]crop=1280:500:0:0,scale=-2:1920,crop=1080:1920,boxblur=26:2,eq=brightness=-0.16:saturation=0.9[bg];"   # the top of the picture only: no smeared captions
+    "[a]crop=1280:500:0:0,scale=-2:1920,crop=1080:1920,boxblur=26:2,colorlevels=romax=0.42:gomax=0.42:bomax=0.42,eq=saturation=0.9[bg];"   # the top of the picture only: no smeared captions
     "[b]crop=1000:720:140:0,scale=1080:-2[fg];"   # a little tighter on the child, so the game fills more of the frame
     "[bg][fg]overlay=0:(H-h)/2,"
     f"drawtext=fontfile='{font}':text='E M B E R H O M E':fontcolor=white@0.92:fontsize=78:x=(w-text_w)/2:y=330:enable='lt(t,25.7)',"
